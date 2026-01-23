@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { BusinessInfoForm } from "@/components/vsl/business-info-form";
 import { ScriptViewer } from "@/components/vsl/script-viewer";
 import { StoryboardViewer } from "@/components/vsl/storyboard-viewer";
@@ -7,10 +8,16 @@ import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Save, FolderOpen, Trash2, Plus, Clock } from "lucide-react";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useToast } from "@/hooks/use-toast";
-import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, Settings as SettingsType } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, Settings as SettingsType, Project } from "@shared/schema";
 
 type Elements = VSLElements | CinematicElements;
 type AnyScript = Script | CinematicScript;
@@ -18,6 +25,11 @@ type AnyScript = Script | CinematicScript;
 export default function Home() {
   const { toast } = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  
   const [settings, setSettings] = useLocalStorage<SettingsType>("vsl-settings", {
     imageProvider: "fal",
   });
@@ -38,6 +50,152 @@ export default function Home() {
   
   const [activeTab, setActiveTab] = useState("input");
   const [streamingText, setStreamingText] = useState("");
+
+  // Fetch projects
+  const { data: projects = [], isLoading: projectsLoading } = useQuery<Project[]>({
+    queryKey: ["/api/projects"],
+  });
+
+  // Create project mutation
+  const createProjectMutation = useMutation({
+    mutationFn: async (data: { name: string }) => {
+      const response = await apiRequest("POST", "/api/projects", {
+        name: data.name,
+        productName,
+        businessDescription,
+        scriptFormat,
+        scriptLength,
+        visualStyle,
+        elements,
+        script,
+        storyboard,
+      });
+      return response.json();
+    },
+    onSuccess: (project: Project) => {
+      setCurrentProjectId(project.id);
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      setSaveDialogOpen(false);
+      setProjectName("");
+      toast({
+        title: "Project Saved",
+        description: `"${project.name}" has been saved successfully.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save project. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update project mutation
+  const updateProjectMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await apiRequest("PATCH", `/api/projects/${id}`, {
+        productName,
+        businessDescription,
+        scriptFormat,
+        scriptLength,
+        visualStyle,
+        elements,
+        script,
+        storyboard,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({
+        title: "Project Updated",
+        description: "Your changes have been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update project. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete project mutation
+  const deleteProjectMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/projects/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({
+        title: "Project Deleted",
+        description: "The project has been deleted.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete project. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Load project
+  const handleLoadProject = (project: Project) => {
+    setCurrentProjectId(project.id);
+    setProductName(project.productName);
+    setBusinessDescription(project.businessDescription);
+    setScriptFormat(project.scriptFormat as ScriptFormat);
+    setScriptLength(project.scriptLength as ScriptLength);
+    setVisualStyle(project.visualStyle as VisualStyle);
+    setElements(project.elements as Elements | null);
+    setScript(project.script as AnyScript | null);
+    setStoryboard(project.storyboard as StoryboardSection[] | null);
+    setProjectsOpen(false);
+    
+    // Navigate to appropriate tab based on project state
+    if (project.storyboard) {
+      setActiveTab("export");
+    } else if (project.script) {
+      setActiveTab("storyboard");
+    } else if (project.elements) {
+      setActiveTab("script");
+    } else {
+      setActiveTab("input");
+    }
+    
+    toast({
+      title: "Project Loaded",
+      description: `Loaded "${project.name}".`,
+    });
+  };
+
+  // Save current project
+  const handleSaveProject = () => {
+    if (currentProjectId) {
+      updateProjectMutation.mutate(currentProjectId);
+    } else {
+      setSaveDialogOpen(true);
+    }
+  };
+
+  // New project
+  const handleNewProject = () => {
+    setCurrentProjectId(null);
+    setProductName("");
+    setBusinessDescription("");
+    setScriptFormat("vsl");
+    setScriptLength("10");
+    setVisualStyle("cinematic");
+    setElements(null);
+    setScript(null);
+    setStoryboard(null);
+    setActiveTab("input");
+    setProjectsOpen(false);
+  };
 
   const handleGenerateElements = async () => {
     if (!businessDescription || !productName) return;
@@ -241,6 +399,7 @@ export default function Home() {
   };
 
   const isVSL = scriptFormat === "vsl";
+  const hasUnsavedChanges = productName || businessDescription || elements || script || storyboard;
 
   return (
     <div className="min-h-screen bg-background">
@@ -266,6 +425,126 @@ export default function Home() {
           </div>
           
           <div className="flex items-center gap-2">
+            {/* Projects Dialog */}
+            <Dialog open={projectsOpen} onOpenChange={setProjectsOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" data-testid="button-projects">
+                  <FolderOpen className="mr-2 h-4 w-4" />
+                  Projects
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle>Your Projects</DialogTitle>
+                  <DialogDescription>
+                    Load a saved project or start a new one
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="flex justify-end mb-4">
+                  <Button onClick={handleNewProject} size="sm" data-testid="button-new-project">
+                    <Plus className="mr-2 h-4 w-4" />
+                    New Project
+                  </Button>
+                </div>
+                <ScrollArea className="h-[400px]">
+                  {projectsLoading ? (
+                    <div className="text-center py-8 text-muted-foreground">Loading projects...</div>
+                  ) : projects.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      No saved projects yet. Create your first script and save it!
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {projects.map((project) => (
+                        <Card 
+                          key={project.id} 
+                          className={`hover-elevate cursor-pointer ${currentProjectId === project.id ? "border-primary" : ""}`}
+                          onClick={() => handleLoadProject(project)}
+                          data-testid={`card-project-${project.id}`}
+                        >
+                          <CardHeader className="py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex-1 min-w-0">
+                                <CardTitle className="text-base truncate">{project.name}</CardTitle>
+                                <CardDescription className="text-xs truncate">
+                                  {project.productName} - {project.scriptFormat === "vsl" ? "VSL" : "Cinematic"}
+                                </CardDescription>
+                              </div>
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                  <Clock className="h-3 w-3" />
+                                  {new Date(project.updatedAt).toLocaleDateString()}
+                                </span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (confirm("Are you sure you want to delete this project?")) {
+                                      deleteProjectMutation.mutate(project.id);
+                                    }
+                                  }}
+                                  data-testid={`button-delete-${project.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4 text-muted-foreground" />
+                                </Button>
+                              </div>
+                            </div>
+                          </CardHeader>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+                </ScrollArea>
+              </DialogContent>
+            </Dialog>
+
+            {/* Save Button */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSaveProject}
+              disabled={!hasUnsavedChanges || createProjectMutation.isPending || updateProjectMutation.isPending}
+              data-testid="button-save"
+            >
+              <Save className="mr-2 h-4 w-4" />
+              {currentProjectId ? "Save" : "Save As"}
+            </Button>
+
+            {/* Save Dialog for new projects */}
+            <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Save Project</DialogTitle>
+                  <DialogDescription>
+                    Enter a name for your project
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="py-4">
+                  <Label htmlFor="project-name">Project Name</Label>
+                  <Input
+                    id="project-name"
+                    value={projectName}
+                    onChange={(e) => setProjectName(e.target.value)}
+                    placeholder="My VSL Project"
+                    data-testid="input-project-name"
+                  />
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={() => createProjectMutation.mutate({ name: projectName || `${productName} Project` })}
+                    disabled={createProjectMutation.isPending}
+                    data-testid="button-save-confirm"
+                  >
+                    Save Project
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
             <Button
               variant="ghost"
               size="icon"
