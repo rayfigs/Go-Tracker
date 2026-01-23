@@ -6,29 +6,38 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SceneCard } from "./scene-card";
 import { Loader2, Layout, Film, RefreshCw, ImageIcon } from "lucide-react";
-import type { Script, StoryboardSection, VisualStyle, Settings, Scene } from "@shared/schema";
+import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat } from "@shared/schema";
+
+type AnyScript = Script | CinematicScript;
 
 interface StoryboardViewerProps {
-  script: Script | null;
+  script: AnyScript | null;
   storyboard: StoryboardSection[] | null;
   visualStyle: VisualStyle;
+  scriptFormat: ScriptFormat;
   onGenerateStoryboard: () => void;
   isGenerating: boolean;
   streamingText: string;
   settings: Settings;
 }
 
-const visualStyleLabels: Record<VisualStyle, string> = {
+const visualStyleLabels: Record<string, string> = {
   "talking-head": "Talking Head",
   "cinematic": "Cinematic",
   "motion-graphics": "Motion Graphics",
   "ugc": "UGC Style",
+  "realistic-film": "35mm Film",
+  "oil-painting": "Oil Painting",
+  "stop-motion": "Stop Motion",
+  "comic-book": "Comic Book",
+  "storybook": "Storybook",
 };
 
 export function StoryboardViewer({
   script,
   storyboard,
   visualStyle,
+  scriptFormat,
   onGenerateStoryboard,
   isGenerating,
   streamingText,
@@ -37,6 +46,7 @@ export function StoryboardViewer({
   const [activeSection, setActiveSection] = useState<string>("");
   const [generatingImages, setGeneratingImages] = useState<Set<string>>(new Set());
   const [sceneImages, setSceneImages] = useState<Map<string, string>>(new Map());
+  const isVSL = scriptFormat === "vsl";
 
   if (!script) {
     return (
@@ -124,14 +134,17 @@ export function StoryboardViewer({
         <div>
           <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <Film className="h-6 w-6 text-primary" />
-            Visual Storyboard
+            {isVSL ? "Visual Storyboard" : "Cinematic Storyboard"}
           </h2>
           <p className="text-muted-foreground">
-            Scene-by-scene breakdown with shot types and timing
+            {isVSL 
+              ? "Scene-by-scene breakdown with shot types and timing"
+              : "12-panel cinematic storyboard with visual storytelling"
+            }
           </p>
         </div>
         <Badge variant="secondary" className="text-sm">
-          {visualStyleLabels[visualStyle]}
+          {visualStyleLabels[visualStyle] || visualStyle}
         </Badge>
       </div>
 
@@ -142,8 +155,10 @@ export function StoryboardViewer({
             <div className="flex flex-col items-center gap-4 text-center">
               <h3 className="text-lg font-semibold">Ready to Create Your Storyboard</h3>
               <p className="text-muted-foreground max-w-md">
-                We'll break down your script into visual scenes with shot types, 
-                camera movements, dialog, and timing for each scene.
+                {isVSL 
+                  ? "We'll break down your script into visual scenes with shot types, camera movements, dialog, and timing for each scene."
+                  : "We'll create a 12-panel cinematic storyboard with disruption, escalation, payoff, and emotional resolution."
+                }
               </p>
               <Button
                 onClick={onGenerateStoryboard}
@@ -160,7 +175,7 @@ export function StoryboardViewer({
                 ) : (
                   <>
                     <Layout className="mr-2 h-5 w-5" />
-                    Generate {visualStyleLabels[visualStyle]} Storyboard
+                    Generate {visualStyleLabels[visualStyle] || visualStyle} Storyboard
                   </>
                 )}
               </Button>

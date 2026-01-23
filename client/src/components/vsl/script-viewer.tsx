@@ -3,19 +3,23 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Loader2, Sparkles, Target, AlertTriangle, Lightbulb, Gift, Trophy, Shield, Clock } from "lucide-react";
-import type { VSLElements, Script, ScriptLength } from "@shared/schema";
+import { Loader2, Sparkles, Target, AlertTriangle, Lightbulb, Gift, Trophy, Shield, Clock, Film, Heart, Zap, Eye } from "lucide-react";
+import type { VSLElements, CinematicElements, Script, CinematicScript, ScriptLength, ScriptFormat } from "@shared/schema";
+
+type Elements = VSLElements | CinematicElements;
+type AnyScript = Script | CinematicScript;
 
 interface ScriptViewerProps {
-  elements: VSLElements | null;
-  script: Script | null;
+  elements: Elements | null;
+  script: AnyScript | null;
   scriptLength: ScriptLength;
+  scriptFormat: ScriptFormat;
   onGenerateScript: () => void;
   isGenerating: boolean;
   streamingText: string;
 }
 
-const elementIcons: Record<string, React.ElementType> = {
+const vslElementIcons: Record<string, React.ElementType> = {
   targetAudience: Target,
   problem: AlertTriangle,
   agitation: AlertTriangle,
@@ -29,7 +33,20 @@ const elementIcons: Record<string, React.ElementType> = {
   urgency: Clock,
 };
 
-const elementLabels: Record<string, string> = {
+const cinematicElementIcons: Record<string, React.ElementType> = {
+  genre: Film,
+  mainCharacter: Target,
+  setting: Eye,
+  coreDesire: Heart,
+  worstFear: AlertTriangle,
+  emotionalCore: Heart,
+  visualStyle: Film,
+  targetAudience: Target,
+  offer: Gift,
+  callToAction: Zap,
+};
+
+const vslElementLabels: Record<string, string> = {
   targetAudience: "Target Audience",
   problem: "Core Problem",
   agitation: "Pain Agitation",
@@ -43,7 +60,20 @@ const elementLabels: Record<string, string> = {
   urgency: "Urgency",
 };
 
-const scriptSectionLabels: Record<string, { label: string; description: string }> = {
+const cinematicElementLabels: Record<string, string> = {
+  genre: "Genre / Tone",
+  mainCharacter: "Main Character",
+  setting: "Setting",
+  coreDesire: "Core Desire",
+  worstFear: "Worst Fear",
+  emotionalCore: "Emotional Core",
+  visualStyle: "Visual Style",
+  targetAudience: "Target Audience",
+  offer: "Offer",
+  callToAction: "Call to Action",
+};
+
+const vslScriptSectionLabels: Record<string, { label: string; description: string }> = {
   hook: { label: "Visceral Hook", description: "Pattern interrupt that grabs attention immediately" },
   problemAgitation: { label: "Problem Agitation", description: "Amplify the pain and frustration" },
   solutionIntro: { label: "Solution Introduction", description: "Introduce the solution with hope" },
@@ -56,14 +86,30 @@ const scriptSectionLabels: Record<string, { label: string; description: string }
   urgencyClose: { label: "Urgency Close", description: "Create reason to act now" },
 };
 
+const cinematicScriptSectionLabels: Record<string, { label: string; description: string }> = {
+  stimulation: { label: "Stimulation (0-2s)", description: "Pattern interrupt - immediate visual shock or event" },
+  captivation: { label: "Captivation (2-6s)", description: "Curiosity + stakes established" },
+  anticipation: { label: "Anticipation (6-40s)", description: "Escalation with micro-turns every 5-7 seconds" },
+  validation: { label: "Validation (40-50s)", description: "Payoff/reveal - foreshadowed elements pay off" },
+  affectionRevelation: { label: "Affection + Revelation (50-60s)", description: "Emotional imprint + future value" },
+  impliedCuriosity: { label: "Implied Curiosity", description: "Optional hook for what comes next" },
+};
+
 export function ScriptViewer({
   elements,
   script,
   scriptLength,
+  scriptFormat,
   onGenerateScript,
   isGenerating,
   streamingText,
 }: ScriptViewerProps) {
+  const isVSL = scriptFormat === "vsl";
+  const elementIcons = isVSL ? vslElementIcons : cinematicElementIcons;
+  const elementLabels = isVSL ? vslElementLabels : cinematicElementLabels;
+  const scriptSectionLabels = isVSL ? vslScriptSectionLabels : cinematicScriptSectionLabels;
+  const lengthLabel = isVSL ? `${scriptLength} Minute` : `${scriptLength}s`;
+
   if (!elements) {
     return (
       <div className="max-w-4xl mx-auto">
@@ -72,7 +118,7 @@ export function ScriptViewer({
             <Sparkles className="h-12 w-12 text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold mb-2">No Elements Yet</h3>
             <p className="text-muted-foreground">
-              Go back to the Input tab and generate VSL elements first.
+              Go back to the Input tab and generate {isVSL ? "VSL" : "story"} elements first.
             </p>
           </CardContent>
         </Card>
@@ -89,18 +135,19 @@ export function ScriptViewer({
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Target className="h-5 w-5 text-primary" />
-                Extracted VSL Elements
+                Extracted {isVSL ? "VSL" : "Story"} Elements
               </CardTitle>
               <CardDescription>
-                Key elements extracted from your business description
+                Key elements extracted from your {isVSL ? "business" : "story"} description
               </CardDescription>
             </div>
-            <Badge variant="secondary">{scriptLength} Minute Script</Badge>
+            <Badge variant="secondary">{lengthLabel} Script</Badge>
           </div>
         </CardHeader>
         <CardContent>
-          <Accordion type="multiple" className="w-full" defaultValue={["targetAudience", "problem", "solution"]}>
+          <Accordion type="multiple" className="w-full" defaultValue={Object.keys(elements).slice(0, 3)}>
             {Object.entries(elements).map(([key, value]) => {
+              if (!value) return null;
               const Icon = elementIcons[key] || Sparkles;
               const label = elementLabels[key] || key;
               
@@ -144,8 +191,10 @@ export function ScriptViewer({
             <div className="flex flex-col items-center gap-4 text-center">
               <h3 className="text-lg font-semibold">Ready to Generate Your Script</h3>
               <p className="text-muted-foreground max-w-md">
-                Based on the extracted elements, we'll create a {scriptLength}-minute V4-caliber 
-                VSL script with all the proven persuasion elements.
+                {isVSL 
+                  ? `Based on the extracted elements, we'll create a ${scriptLength}-minute V4-caliber VSL script with all the proven persuasion elements.`
+                  : `Based on the story elements, we'll create a ${scriptLength}-second cinematic script with pattern interrupts, micro-turns, and emotional payoffs.`
+                }
               </p>
               <Button
                 onClick={onGenerateScript}
@@ -162,7 +211,7 @@ export function ScriptViewer({
                 ) : (
                   <>
                     <Sparkles className="mr-2 h-5 w-5" />
-                    Generate {scriptLength}-Minute Script
+                    Generate {lengthLabel} Script
                   </>
                 )}
               </Button>
@@ -195,11 +244,18 @@ export function ScriptViewer({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" />
-              Your VSL Script
+              {isVSL ? (
+                <Sparkles className="h-5 w-5 text-primary" />
+              ) : (
+                <Film className="h-5 w-5 text-primary" />
+              )}
+              Your {isVSL ? "VSL" : "Cinematic"} Script
             </CardTitle>
             <CardDescription>
-              {scriptLength}-minute V4-caliber video sales letter script
+              {isVSL 
+                ? `${scriptLength}-minute V4-caliber video sales letter script`
+                : `${scriptLength}-second high-retention cinematic script`
+              }
             </CardDescription>
           </CardHeader>
           <CardContent>

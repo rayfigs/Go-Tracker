@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+// Script format options
+export const scriptFormats = ["vsl", "cinematic"] as const;
+export type ScriptFormat = typeof scriptFormats[number];
+
 // VSL Element types extracted from business description
 export const vslElementsSchema = z.object({
   targetAudience: z.string(),
@@ -16,6 +20,22 @@ export const vslElementsSchema = z.object({
 });
 
 export type VSLElements = z.infer<typeof vslElementsSchema>;
+
+// Cinematic elements (Hype Jet 8.2 style)
+export const cinematicElementsSchema = z.object({
+  genre: z.string(),
+  mainCharacter: z.string(),
+  setting: z.string(),
+  coreDesire: z.string(),
+  worstFear: z.string(),
+  emotionalCore: z.string(),
+  visualStyle: z.string(),
+  targetAudience: z.string().optional(),
+  offer: z.string().optional(),
+  callToAction: z.string().optional(),
+});
+
+export type CinematicElements = z.infer<typeof cinematicElementsSchema>;
 
 // Scene in a storyboard
 export const sceneSchema = z.object({
@@ -42,7 +62,7 @@ export const storyboardSectionSchema = z.object({
 
 export type StoryboardSection = z.infer<typeof storyboardSectionSchema>;
 
-// Full script structure
+// Full VSL script structure
 export const scriptSchema = z.object({
   hook: z.string(),
   problemAgitation: z.string(),
@@ -58,34 +78,49 @@ export const scriptSchema = z.object({
 
 export type Script = z.infer<typeof scriptSchema>;
 
+// Cinematic script structure (Hype Jet 8.2 format)
+export const cinematicScriptSchema = z.object({
+  stimulation: z.string(), // 0-2s: Pattern interrupt
+  captivation: z.string(), // 2-6s: Curiosity + stakes
+  anticipation: z.string(), // 6-40s: Escalation with micro-turns
+  validation: z.string(), // 40-50s: Payoff/reveal
+  affectionRevelation: z.string(), // 50-60s: Emotional imprint + future value
+  impliedCuriosity: z.string().optional(), // Optional future hook
+});
+
+export type CinematicScript = z.infer<typeof cinematicScriptSchema>;
+
 // Visual style options
-export const visualStyles = ["talking-head", "cinematic", "motion-graphics", "ugc"] as const;
+export const visualStyles = ["talking-head", "cinematic", "motion-graphics", "ugc", "realistic-film", "oil-painting", "stop-motion", "comic-book", "storybook"] as const;
 export type VisualStyle = typeof visualStyles[number];
 
-// Script length options
-export const scriptLengths = ["5", "10", "30"] as const;
+// Script length options (in seconds for cinematic, minutes for VSL)
+export const scriptLengths = ["60", "90", "5", "10", "30"] as const;
 export type ScriptLength = typeof scriptLengths[number];
 
 // API request schemas
 export const generateElementsRequestSchema = z.object({
-  businessDescription: z.string().min(50, "Please provide a detailed business description (at least 50 characters)"),
-  productName: z.string().min(1, "Product name is required"),
+  businessDescription: z.string().min(20, "Please provide a description (at least 20 characters)"),
+  productName: z.string().min(1, "Product/project name is required"),
+  scriptFormat: z.enum(scriptFormats).default("vsl"),
 });
 
 export type GenerateElementsRequest = z.infer<typeof generateElementsRequestSchema>;
 
 export const generateScriptRequestSchema = z.object({
-  elements: vslElementsSchema,
+  elements: z.union([vslElementsSchema, cinematicElementsSchema]),
   scriptLength: z.enum(scriptLengths),
   productName: z.string(),
+  scriptFormat: z.enum(scriptFormats).default("vsl"),
 });
 
 export type GenerateScriptRequest = z.infer<typeof generateScriptRequestSchema>;
 
 export const generateStoryboardRequestSchema = z.object({
-  script: scriptSchema,
+  script: z.union([scriptSchema, cinematicScriptSchema]),
   visualStyle: z.enum(visualStyles),
   productName: z.string(),
+  scriptFormat: z.enum(scriptFormats).default("vsl"),
 });
 
 export type GenerateStoryboardRequest = z.infer<typeof generateStoryboardRequestSchema>;

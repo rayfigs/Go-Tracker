@@ -7,10 +7,13 @@ import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Video, FileText, Layout, Download, Sparkles } from "lucide-react";
+import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard } from "lucide-react";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useToast } from "@/hooks/use-toast";
-import type { VSLElements, Script, StoryboardSection, ScriptLength, VisualStyle, Settings as SettingsType } from "@shared/schema";
+import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, Settings as SettingsType } from "@shared/schema";
+
+type Elements = VSLElements | CinematicElements;
+type AnyScript = Script | CinematicScript;
 
 export default function Home() {
   const { toast } = useToast();
@@ -23,9 +26,10 @@ export default function Home() {
   const [businessDescription, setBusinessDescription] = useState("");
   const [scriptLength, setScriptLength] = useState<ScriptLength>("10");
   const [visualStyle, setVisualStyle] = useState<VisualStyle>("cinematic");
+  const [scriptFormat, setScriptFormat] = useState<ScriptFormat>("vsl");
   
-  const [elements, setElements] = useState<VSLElements | null>(null);
-  const [script, setScript] = useState<Script | null>(null);
+  const [elements, setElements] = useState<Elements | null>(null);
+  const [script, setScript] = useState<AnyScript | null>(null);
   const [storyboard, setStoryboard] = useState<StoryboardSection[] | null>(null);
   
   const [isGeneratingElements, setIsGeneratingElements] = useState(false);
@@ -48,7 +52,7 @@ export default function Home() {
       const response = await fetch("/api/vsl/elements", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessDescription, productName }),
+        body: JSON.stringify({ businessDescription, productName, scriptFormat }),
       });
       
       if (!response.ok) throw new Error("Failed to generate elements");
@@ -99,7 +103,7 @@ export default function Home() {
       console.error("Error generating elements:", error);
       toast({
         title: "Error",
-        description: "Failed to generate VSL elements. Please try again.",
+        description: "Failed to generate elements. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -119,7 +123,7 @@ export default function Home() {
       const response = await fetch("/api/vsl/script", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ elements, scriptLength, productName }),
+        body: JSON.stringify({ elements, scriptLength, productName, scriptFormat }),
       });
       
       if (!response.ok) throw new Error("Failed to generate script");
@@ -183,7 +187,7 @@ export default function Home() {
       const response = await fetch("/api/vsl/storyboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ script, visualStyle, productName }),
+        body: JSON.stringify({ script, visualStyle, productName, scriptFormat }),
       });
       
       if (!response.ok) throw new Error("Failed to generate storyboard");
@@ -236,7 +240,7 @@ export default function Home() {
     }
   };
 
-  const isGenerating = isGeneratingElements || isGeneratingScript || isGeneratingStoryboard;
+  const isVSL = scriptFormat === "vsl";
 
   return (
     <div className="min-h-screen bg-background">
@@ -245,11 +249,19 @@ export default function Home() {
         <div className="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-              <Video className="h-5 w-5 text-primary-foreground" />
+              {isVSL ? (
+                <Video className="h-5 w-5 text-primary-foreground" />
+              ) : (
+                <Clapperboard className="h-5 w-5 text-primary-foreground" />
+              )}
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">VSL Generator</h1>
-              <p className="text-xs text-muted-foreground">AI-Powered Video Sales Letters</p>
+              <h1 className="text-lg font-semibold tracking-tight">
+                {isVSL ? "VSL Generator" : "Cinematic Script Generator"}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                {isVSL ? "AI-Powered Video Sales Letters" : "High-Retention Cinematic Films"}
+              </p>
             </div>
           </div>
           
@@ -314,6 +326,8 @@ export default function Home() {
               setScriptLength={setScriptLength}
               visualStyle={visualStyle}
               setVisualStyle={setVisualStyle}
+              scriptFormat={scriptFormat}
+              setScriptFormat={setScriptFormat}
               onGenerate={handleGenerateElements}
               isGenerating={isGeneratingElements}
               streamingText={streamingText}
@@ -325,6 +339,7 @@ export default function Home() {
               elements={elements}
               script={script}
               scriptLength={scriptLength}
+              scriptFormat={scriptFormat}
               onGenerateScript={handleGenerateScript}
               isGenerating={isGeneratingScript}
               streamingText={streamingText}
@@ -336,6 +351,7 @@ export default function Home() {
               script={script}
               storyboard={storyboard}
               visualStyle={visualStyle}
+              scriptFormat={scriptFormat}
               onGenerateStoryboard={handleGenerateStoryboard}
               isGenerating={isGeneratingStoryboard}
               streamingText={streamingText}
@@ -349,6 +365,7 @@ export default function Home() {
               elements={elements}
               script={script}
               storyboard={storyboard}
+              scriptFormat={scriptFormat}
             />
           </TabsContent>
         </Tabs>
@@ -364,7 +381,12 @@ export default function Home() {
       {/* Footer */}
       <footer className="border-t py-6 mt-16">
         <div className="container mx-auto px-4 text-center text-sm text-muted-foreground">
-          <p>Built with Claude AI for V4-caliber video sales letter scripts</p>
+          <p>
+            {isVSL 
+              ? "Built with Claude AI for V4-caliber video sales letter scripts"
+              : "Built with Claude AI for high-retention cinematic films"
+            }
+          </p>
         </div>
       </footer>
     </div>
