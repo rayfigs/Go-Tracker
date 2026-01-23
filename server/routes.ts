@@ -1,9 +1,10 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import Anthropic from "@anthropic-ai/sdk";
-import { generateElementsRequestSchema, generateScriptRequestSchema, generateStoryboardRequestSchema } from "@shared/schema";
+import { generateElementsRequestSchema, generateScriptRequestSchema, generateStoryboardRequestSchema, insertProjectSchema } from "@shared/schema";
 import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, Scene } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { storage } from "./storage";
 
 const anthropic = new Anthropic({
   apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
@@ -440,6 +441,76 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
     } catch (error) {
       console.error("Error generating image:", error);
       res.status(500).json({ error: "Failed to generate image" });
+    }
+  });
+
+  // Project management routes
+  
+  // Get all projects
+  app.get("/api/projects", async (req: Request, res: Response) => {
+    try {
+      const projects = await storage.getProjects();
+      res.json(projects);
+    } catch (error) {
+      console.error("Error fetching projects:", error);
+      res.status(500).json({ error: "Failed to fetch projects" });
+    }
+  });
+
+  // Get single project
+  app.get("/api/projects/:id", async (req: Request, res: Response) => {
+    try {
+      const project = await storage.getProject(req.params.id);
+      if (!project) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.json(project);
+    } catch (error) {
+      console.error("Error fetching project:", error);
+      res.status(500).json({ error: "Failed to fetch project" });
+    }
+  });
+
+  // Create new project
+  app.post("/api/projects", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertProjectSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+      const project = await storage.createProject(parsed.data);
+      res.status(201).json(project);
+    } catch (error) {
+      console.error("Error creating project:", error);
+      res.status(500).json({ error: "Failed to create project" });
+    }
+  });
+
+  // Update project
+  app.patch("/api/projects/:id", async (req: Request, res: Response) => {
+    try {
+      const project = await storage.updateProject(req.params.id, req.body);
+      if (!project) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.json(project);
+    } catch (error) {
+      console.error("Error updating project:", error);
+      res.status(500).json({ error: "Failed to update project" });
+    }
+  });
+
+  // Delete project
+  app.delete("/api/projects/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteProject(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting project:", error);
+      res.status(500).json({ error: "Failed to delete project" });
     }
   });
 
