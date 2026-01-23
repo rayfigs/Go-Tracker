@@ -81,8 +81,18 @@ This application generates professional video scripts using Claude AI. It suppor
 - API keys for image providers stored locally
 - Settings persist across sessions
 
+## Project Persistence
+
+Projects are saved to a PostgreSQL database. The system stores:
+- Project name and metadata
+- Product name and business description
+- Script format, length, and visual style settings
+- Generated elements, script, and storyboard (as JSON)
+- Created and updated timestamps
+
 ## Recent Changes
 
+- Added project save/load functionality with database persistence (January 2026)
 - Added Cinematic format (Hype Jet 8.2) alongside VSL format (January 2026)
 - Increased max_tokens to 16384 for longer scripts
 - Added 60s and 90s duration options for cinematic format
