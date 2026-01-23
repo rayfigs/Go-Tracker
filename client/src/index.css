@@ -14,80 +14,62 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
 
-  --background: red; /*replace with H S L */
+  --background: 0 0% 98%;
+  --foreground: 240 10% 10%;
+  --border: 240 6% 90%;
 
-  --foreground: red; /*replace with H S L */
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 10%;
+  --card-border: 240 6% 88%;
 
-  --border: red; /*replace with H S L */
+  --sidebar: 250 20% 97%;
+  --sidebar-foreground: 240 10% 20%;
+  --sidebar-border: 240 6% 90%;
+  --sidebar-primary: 262 83% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 262 40% 94%;
+  --sidebar-accent-foreground: 262 60% 40%;
+  --sidebar-ring: 262 83% 58%;
 
-  --card: red; /*replace with H S L */
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 10%;
+  --popover-border: 240 6% 88%;
 
-  --card-foreground: red; /*replace with H S L */
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 100%;
 
-  --card-border: red; /*replace with H S L */
+  --secondary: 240 5% 92%;
+  --secondary-foreground: 240 10% 20%;
 
-  --sidebar: red; /*replace with H S L */
+  --muted: 240 5% 96%;
+  --muted-foreground: 240 5% 45%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --accent: 262 40% 94%;
+  --accent-foreground: 262 60% 40%;
 
-  --sidebar-border: red; /*replace with H S L */
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
 
-  --sidebar-primary: red; /*replace with H S L */
-
-  --sidebar-primary-foreground: red; /*replace with H S L */
-
-  --sidebar-accent: red; /*replace with H S L */
-
-  --sidebar-accent-foreground: red; /*replace with H S L */
-
-  --sidebar-ring: red; /*replace with H S L */
-
-  --popover: red; /*replace with H S L */
-
-  --popover-foreground: red; /*replace with H S L */
-
-  --popover-border: red; /*replace with H S L */
-
-  --primary: red; /*replace with H S L */
-
-  --primary-foreground: red; /*replace with H S L */
-
-  --secondary: red; /*replace with H S L */
-
-  --secondary-foreground: red; /*replace with H S L */
-
-  --muted: red; /*replace with H S L */
-
-  --muted-foreground: red; /*replace with H S L */
-
-  --accent: red; /*replace with H S L */
-
-  --accent-foreground: red; /*replace with H S L */
-
-  --destructive: red; /*replace with H S L */
-
-  --destructive-foreground: red; /*replace with H S L */
-
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 240 6% 85%;
+  --ring: 262 83% 58%;
+  --chart-1: 262 83% 58%;
+  --chart-2: 199 89% 48%;
+  --chart-3: 142 71% 45%;
+  --chart-4: 38 92% 50%;
+  --chart-5: 0 84% 60%;
 
   --font-sans: 'Inter', sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: Menlo, monospace;
-  --radius: .5rem; /* 8px */
-  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00); /*replace with H S L */
-  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00); /*replace with H S L */
-  --shadow-sm: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius: .5rem;
+  --shadow-2xs: 0px 1px 2px 0px rgba(0,0,0, 0.03);
+  --shadow-xs: 0px 1px 3px 0px rgba(0,0,0, 0.05);
+  --shadow-sm: 0px 2px 4px 0px rgba(0,0,0, 0.05), 0px 1px 2px -1px rgba(0,0,0, 0.03);
+  --shadow: 0px 4px 6px -1px rgba(0,0,0, 0.08), 0px 2px 4px -2px rgba(0,0,0, 0.05);
+  --shadow-md: 0px 6px 10px -1px rgba(0,0,0, 0.08), 0px 4px 6px -2px rgba(0,0,0, 0.05);
+  --shadow-lg: 0px 10px 15px -3px rgba(0,0,0, 0.10), 0px 4px 6px -4px rgba(0,0,0, 0.05);
+  --shadow-xl: 0px 20px 25px -5px rgba(0,0,0, 0.10), 0px 8px 10px -6px rgba(0,0,0, 0.05);
+  --shadow-2xl: 0px 25px 50px -12px rgba(0,0,0, 0.25);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -132,78 +114,59 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  --background: red; /*replace with H S L */
+  --background: 240 10% 6%;
+  --foreground: 0 0% 95%;
+  --border: 240 6% 18%;
 
-  --foreground: red; /*replace with H S L */
+  --card: 240 10% 10%;
+  --card-foreground: 0 0% 95%;
+  --card-border: 240 6% 20%;
 
-  --border: red; /*replace with H S L */
+  --sidebar: 240 10% 8%;
+  --sidebar-foreground: 0 0% 90%;
+  --sidebar-border: 240 6% 16%;
+  --sidebar-primary: 262 83% 65%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 262 30% 18%;
+  --sidebar-accent-foreground: 262 60% 75%;
+  --sidebar-ring: 262 83% 65%;
 
-  --card: red; /*replace with H S L */
+  --popover: 240 10% 10%;
+  --popover-foreground: 0 0% 95%;
+  --popover-border: 240 6% 20%;
 
-  --card-foreground: red; /*replace with H S L */
+  --primary: 262 83% 65%;
+  --primary-foreground: 0 0% 100%;
 
-  --card-border: red; /*replace with H S L */
+  --secondary: 240 6% 18%;
+  --secondary-foreground: 0 0% 90%;
 
-  --sidebar: red; /*replace with H S L */
+  --muted: 240 6% 14%;
+  --muted-foreground: 240 5% 55%;
 
-  --sidebar-foreground: red; /*replace with H S L */
+  --accent: 262 30% 20%;
+  --accent-foreground: 262 60% 75%;
 
-  --sidebar-border: red; /*replace with H S L */
-
-  --sidebar-primary: red; /*replace with H S L */
-
-  --sidebar-primary-foreground: red; /*replace with H S L */
-
-  --sidebar-accent: red; /*replace with H S L */
-
-  --sidebar-accent-foreground: red; /*replace with H S L */
-
-  --sidebar-ring: red; /*replace with H S L */
-
-  --popover: red; /*replace with H S L */
-
-  --popover-foreground: red; /*replace with H S L */
-
-  --popover-border: red; /*replace with H S L */
-
-  --primary: red; /*replace with H S L */
-
-  --primary-foreground: red; /*replace with H S L */
-
-  --secondary: red; /*replace with H S L */
-
-  --secondary-foreground: red; /*replace with H S L */
-
-  --muted: red; /*replace with H S L */
-
-  --muted-foreground: red; /*replace with H S L */
-
-  --accent: red; /*replace with H S L */
-
-  --accent-foreground: red; /*replace with H S L */
-
-  --destructive: red; /*replace with H S L */
-
-  --destructive-foreground: red; /*replace with H S L */
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
 
   /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
+  --input: 240 6% 25%;
+  --ring: 262 83% 65%;
+  --chart-1: 262 83% 65%;
+  --chart-2: 199 89% 55%;
+  --chart-3: 142 71% 55%;
+  --chart-4: 38 92% 55%;
+  --chart-5: 0 72% 55%;
 
-  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-sm: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-
+  --shadow-2xs: 0px 1px 2px 0px rgba(0,0,0, 0.2);
+  --shadow-xs: 0px 1px 3px 0px rgba(0,0,0, 0.3);
+  --shadow-sm: 0px 2px 4px 0px rgba(0,0,0, 0.3), 0px 1px 2px -1px rgba(0,0,0, 0.2);
+  --shadow: 0px 4px 6px -1px rgba(0,0,0, 0.4), 0px 2px 4px -2px rgba(0,0,0, 0.3);
+  --shadow-md: 0px 6px 10px -1px rgba(0,0,0, 0.4), 0px 4px 6px -2px rgba(0,0,0, 0.3);
+  --shadow-lg: 0px 10px 15px -3px rgba(0,0,0, 0.5), 0px 4px 6px -4px rgba(0,0,0, 0.3);
+  --shadow-xl: 0px 20px 25px -5px rgba(0,0,0, 0.5), 0px 8px 10px -6px rgba(0,0,0, 0.3);
+  --shadow-2xl: 0px 25px 50px -12px rgba(0,0,0, 0.6);
 }
 
 @layer base {
@@ -325,5 +288,58 @@
   .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
+  }
+
+  /* Gradient text effect */
+  .gradient-text {
+    background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(262 83% 75%) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Animated border gradient */
+  .animated-border {
+    position: relative;
+    background: linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+                linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(262 60% 70%) 50%, hsl(var(--primary)) 100%) border-box;
+    border: 1px solid transparent;
+    background-size: 100% 100%, 200% 200%;
+    animation: gradient-shift 3s ease infinite;
+  }
+
+  @keyframes gradient-shift {
+    0%, 100% {
+      background-position: 0% 50%, 0% 50%;
+    }
+    50% {
+      background-position: 0% 50%, 100% 50%;
+    }
+  }
+
+  /* Pulse animation for loading */
+  .pulse-slow {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Shimmer effect for loading states */
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--muted)) 0%,
+      hsl(var(--muted-foreground) / 0.1) 50%,
+      hsl(var(--muted)) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 }
