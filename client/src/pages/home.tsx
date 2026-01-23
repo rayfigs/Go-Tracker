@@ -371,7 +371,10 @@ export default function Home() {
               }
               if (data.storyboard) {
                 setStoryboard(data.storyboard);
-                setActiveTab("export");
+                toast({
+                  title: "Storyboard Complete",
+                  description: "Your visual storyboard has been generated successfully.",
+                });
               }
               if (data.error) {
                 toast({
