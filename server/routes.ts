@@ -84,7 +84,7 @@ Think through each element carefully, making them as specific and emotionally co
       }
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5-20250514",
+        model: "claude-sonnet-4-5",
         max_tokens: 4096,
         messages: [{ role: "user", content: prompt }],
       });
@@ -222,7 +222,7 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
       }
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5-20250514",
+        model: "claude-sonnet-4-5",
         max_tokens: 16384,
         messages: [{ role: "user", content: prompt }],
       });
@@ -349,7 +349,7 @@ Return the storyboard in this JSON format:
 Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI image generation and include the ${visualStyle} style. Return ONLY the JSON object.`;
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5-20250514",
+        model: "claude-sonnet-4-5",
         max_tokens: 16384,
         messages: [{ role: "user", content: prompt }],
       });
