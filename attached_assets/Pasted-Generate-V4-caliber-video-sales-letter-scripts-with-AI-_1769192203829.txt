@@ -1,0 +1,105 @@
+Generate V4-caliber video sales letter scripts with AI-powered storyboards and image generation.
+Quick Start on Replit
+Step 1: Create a new Replit
+
+Go to replit.com
+Click + Create Repl
+Choose Node.js as the template
+Name it something like "vsl-generator"
+
+Step 2: Upload the files
+Upload these files to your Repl:
+
+package.json (root)
+server.js (root)
+public/index.html
+public/app.jsx
+
+Your folder structure should look like:
+/
+├── package.json
+├── server.js
+└── public/
+    ├── index.html
+    └── app.jsx
+Step 3: Install dependencies
+In the Replit shell, run:
+bashnpm install
+Step 4: Run the app
+Click the Run button, or in the shell:
+bashnpm start
+The app will be available at your Replit URL (shown in the webview).
+
+API Keys Required
+For Script Generation (Required)
+
+Anthropic Claude API: Get from console.anthropic.com
+
+For Image Generation (Choose one)
+
+fal.ai (Recommended): Get from fal.ai - Uses Google's Nano Banana model
+OpenAI DALL-E: Get from platform.openai.com
+Stability AI: Get from platform.stability.ai
+Replicate: Get from replicate.com
+
+
+Features
+Script Generation
+
+Extracts VSL elements from business descriptions
+Generates V4-caliber scripts (5/10/30 minutes)
+Includes: visceral hooks, nested loops, sticky metaphors, guided visualization close
+
+Storyboard Generation
+
+Section-by-section processing for quality
+Per-scene details: shot type, camera, dialog, timing
+4 visual styles: Talking Head, Cinematic, Motion Graphics, UGC
+
+Image Generation
+
+Generate images for all scenes with one click
+Per-scene regeneration
+Multiple AI providers supported
+
+Export Options
+
+JSON (full data)
+CSV (production spreadsheet)
+Image prompts (for manual generation)
+Voice script (with timing)
+Notch format (video tool)
+
+
+Environment Variables (Optional)
+You can set API keys as Replit Secrets instead of entering in the UI:
+ANTHROPIC_API_KEY=sk-ant-...
+The server will use this as a fallback if no key is provided in the Settings.
+
+Troubleshooting
+"Claude API call failed"
+
+Make sure you've entered your Anthropic API key in Settings
+Check that your API key is valid and has credits
+
+"Image generation failed"
+
+Verify your image provider API key
+fal.ai keys start with fal_
+OpenAI keys start with sk-
+
+App won't load
+
+Check the Replit console for errors
+Make sure all files are in the correct locations
+Try running npm install again
+
+
+Credits
+Built with:
+
+React 18
+Express.js
+Tailwind CSS
+Claude API (Anthropic)
+fal.ai / OpenAI / Stability AI / Replicate for images
