@@ -5,8 +5,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, Clock, Film, Video, Camera, Users } from "lucide-react";
-import type { ScriptLength, VisualStyle } from "@shared/schema";
+import { Loader2, Sparkles, Clock, Film, Video, Camera, Users, Clapperboard, Megaphone, Palette, BookOpen } from "lucide-react";
+import type { ScriptLength, VisualStyle, ScriptFormat } from "@shared/schema";
 
 interface BusinessInfoFormProps {
   productName: string;
@@ -17,15 +17,22 @@ interface BusinessInfoFormProps {
   setScriptLength: (value: ScriptLength) => void;
   visualStyle: VisualStyle;
   setVisualStyle: (value: VisualStyle) => void;
+  scriptFormat: ScriptFormat;
+  setScriptFormat: (value: ScriptFormat) => void;
   onGenerate: () => void;
   isGenerating: boolean;
   streamingText: string;
 }
 
-const scriptLengthOptions = [
-  { value: "5", label: "5 Minutes", description: "Quick pitch", icon: Clock },
-  { value: "10", label: "10 Minutes", description: "Standard VSL", icon: Clock },
-  { value: "30", label: "30 Minutes", description: "Long-form", icon: Clock },
+const vslLengthOptions = [
+  { value: "5", label: "5 Min", description: "Quick pitch" },
+  { value: "10", label: "10 Min", description: "Standard VSL" },
+  { value: "30", label: "30 Min", description: "Long-form" },
+];
+
+const cinematicLengthOptions = [
+  { value: "60", label: "60s", description: "Short film" },
+  { value: "90", label: "90s", description: "Extended" },
 ];
 
 const visualStyleOptions = [
@@ -33,6 +40,11 @@ const visualStyleOptions = [
   { value: "cinematic", label: "Cinematic", description: "Film-style shots", icon: Film },
   { value: "motion-graphics", label: "Motion Graphics", description: "Animated visuals", icon: Camera },
   { value: "ugc", label: "UGC Style", description: "User-generated", icon: Users },
+  { value: "realistic-film", label: "35mm Film", description: "Realistic photography", icon: Film },
+  { value: "oil-painting", label: "Oil Painting", description: "Artistic brushstrokes", icon: Palette },
+  { value: "stop-motion", label: "Stop Motion", description: "Handcrafted animation", icon: Clapperboard },
+  { value: "comic-book", label: "Comic Book", description: "90s comic art", icon: BookOpen },
+  { value: "storybook", label: "Storybook", description: "Illustrated narrative", icon: BookOpen },
 ];
 
 export function BusinessInfoForm({
@@ -44,11 +56,15 @@ export function BusinessInfoForm({
   setScriptLength,
   visualStyle,
   setVisualStyle,
+  scriptFormat,
+  setScriptFormat,
   onGenerate,
   isGenerating,
   streamingText,
 }: BusinessInfoFormProps) {
-  const canGenerate = productName.trim().length > 0 && businessDescription.trim().length >= 50;
+  const canGenerate = productName.trim().length > 0 && businessDescription.trim().length >= 20;
+  const isVSL = scriptFormat === "vsl";
+  const lengthOptions = isVSL ? vslLengthOptions : cinematicLengthOptions;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -58,12 +74,44 @@ export function BusinessInfoForm({
           AI-Powered Script Generation
         </Badge>
         <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
-          Create V4-Caliber <span className="gradient-text">Video Sales Letters</span>
+          Create {isVSL ? "V4-Caliber" : "High-Retention"} <span className="gradient-text">{isVSL ? "Video Sales Letters" : "Cinematic Films"}</span>
         </h2>
         <p className="text-muted-foreground max-w-2xl mx-auto">
-          Generate professional VSL scripts with visceral hooks, nested loops, sticky metaphors, 
-          and guided visualization closes. All powered by Claude AI.
+          {isVSL 
+            ? "Generate professional VSL scripts with visceral hooks, nested loops, sticky metaphors, and guided visualization closes."
+            : "Generate cinematic scripts with pattern interrupts, micro-turns every 5-7 seconds, and emotional payoffs that leave viewers changed."
+          }
         </p>
+      </div>
+
+      {/* Format Selector */}
+      <div className="flex justify-center gap-4">
+        <Button
+          variant={isVSL ? "default" : "outline"}
+          size="lg"
+          onClick={() => {
+            setScriptFormat("vsl");
+            setScriptLength("10");
+          }}
+          className="gap-2"
+          data-testid="button-format-vsl"
+        >
+          <Megaphone className="h-5 w-5" />
+          VSL Format
+        </Button>
+        <Button
+          variant={!isVSL ? "default" : "outline"}
+          size="lg"
+          onClick={() => {
+            setScriptFormat("cinematic");
+            setScriptLength("60");
+          }}
+          className="gap-2"
+          data-testid="button-format-cinematic"
+        >
+          <Clapperboard className="h-5 w-5" />
+          Cinematic Format
+        </Button>
       </div>
 
       {/* Main Form Card */}
@@ -71,43 +119,55 @@ export function BusinessInfoForm({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            Business Information
+            {isVSL ? "Business Information" : "Story Concept"}
           </CardTitle>
           <CardDescription>
-            Tell us about your product or service. The more details you provide, the better your script will be.
+            {isVSL 
+              ? "Tell us about your product or service. The more details you provide, the better your script will be."
+              : "Describe your story concept, character, setting, and emotional core. Think cinematically."
+            }
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* Product Name */}
+          {/* Product/Project Name */}
           <div className="space-y-2">
-            <Label htmlFor="productName">Product Name</Label>
+            <Label htmlFor="productName">{isVSL ? "Product Name" : "Project Title"}</Label>
             <Input
               id="productName"
-              placeholder="e.g., Wealth Builder Pro, FitLife Academy"
+              placeholder={isVSL 
+                ? "e.g., Wealth Builder Pro, FitLife Academy" 
+                : "e.g., The Last Algorithm, Midnight Hustle"
+              }
               value={productName}
               onChange={(e) => setProductName(e.target.value)}
               data-testid="input-product-name"
             />
           </div>
 
-          {/* Business Description */}
+          {/* Description */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="businessDescription">Business Description</Label>
+              <Label htmlFor="businessDescription">{isVSL ? "Business Description" : "Story Concept"}</Label>
               <span className="text-xs text-muted-foreground">
-                {businessDescription.length} / 50+ characters
+                {businessDescription.length} / 20+ characters
               </span>
             </div>
             <Textarea
               id="businessDescription"
-              placeholder="Describe your product/service, target audience, main problem you solve, unique mechanism, key benefits, pricing, and any guarantees. Be as detailed as possible..."
+              placeholder={isVSL 
+                ? "Describe your product/service, target audience, main problem you solve, unique mechanism, key benefits, pricing, and any guarantees. Be as detailed as possible..."
+                : "Describe your story: Who is the main character? What do they want? What do they fear? What's the setting? What's the emotional core? What transformation happens? Include any brand/offer if this is commercial..."
+              }
               value={businessDescription}
               onChange={(e) => setBusinessDescription(e.target.value)}
               className="min-h-[200px] resize-none"
               data-testid="input-business-description"
             />
             <p className="text-xs text-muted-foreground">
-              Include: target audience, problem, solution, unique mechanism, benefits, pricing, guarantee
+              {isVSL 
+                ? "Include: target audience, problem, solution, unique mechanism, benefits, pricing, guarantee"
+                : "Include: character, desire, fear, setting, emotion, transformation. For commercial: add offer & CTA"
+              }
             </p>
           </div>
 
@@ -115,9 +175,9 @@ export function BusinessInfoForm({
           <div className="grid gap-6 sm:grid-cols-2">
             {/* Script Length */}
             <div className="space-y-3">
-              <Label>Script Length</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {scriptLengthOptions.map((option) => (
+              <Label>{isVSL ? "Script Length" : "Duration"}</Label>
+              <div className={`grid gap-2 ${lengthOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {lengthOptions.map((option) => (
                   <button
                     key={option.value}
                     type="button"
@@ -129,8 +189,8 @@ export function BusinessInfoForm({
                     }`}
                     data-testid={`button-length-${option.value}`}
                   >
-                    <span className="text-lg font-semibold">{option.value}</span>
-                    <span className="text-xs text-muted-foreground">min</span>
+                    <span className="text-lg font-semibold">{option.label}</span>
+                    <span className="text-xs text-muted-foreground">{option.description}</span>
                   </button>
                 ))}
               </div>
@@ -168,12 +228,12 @@ export function BusinessInfoForm({
             {isGenerating ? (
               <>
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                Extracting VSL Elements...
+                Extracting {isVSL ? "VSL" : "Story"} Elements...
               </>
             ) : (
               <>
                 <Sparkles className="mr-2 h-5 w-5" />
-                Extract VSL Elements
+                Extract {isVSL ? "VSL" : "Story"} Elements
               </>
             )}
           </Button>
@@ -186,7 +246,7 @@ export function BusinessInfoForm({
           <CardHeader>
             <CardTitle className="text-sm font-medium flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Analyzing your business...
+              {isVSL ? "Analyzing your business..." : "Extracting story elements..."}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -205,9 +265,12 @@ export function BusinessInfoForm({
               <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
                 <Sparkles className="h-6 w-6 text-primary" />
               </div>
-              <h3 className="font-semibold">V4 Framework</h3>
+              <h3 className="font-semibold">{isVSL ? "V4 Framework" : "Retention Engine"}</h3>
               <p className="text-sm text-muted-foreground">
-                Visceral hooks, nested loops, sticky metaphors
+                {isVSL 
+                  ? "Visceral hooks, nested loops, sticky metaphors"
+                  : "Pattern interrupts, micro-turns, emotional payoffs"
+                }
               </p>
             </div>
           </CardContent>
@@ -221,7 +284,10 @@ export function BusinessInfoForm({
               </div>
               <h3 className="font-semibold">Visual Storyboards</h3>
               <p className="text-sm text-muted-foreground">
-                Scene-by-scene with shot types and timing
+                {isVSL 
+                  ? "Scene-by-scene with shot types and timing"
+                  : "12-panel cinematic storyboard sheets"
+                }
               </p>
             </div>
           </CardContent>

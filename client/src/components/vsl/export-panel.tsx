@@ -6,13 +6,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Download, FileJson, FileSpreadsheet, Image, Mic, Film, CheckCircle2, Copy } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import type { VSLElements, Script, StoryboardSection, ExportFormat } from "@shared/schema";
+import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ExportFormat, ScriptFormat } from "@shared/schema";
+
+type Elements = VSLElements | CinematicElements;
+type AnyScript = Script | CinematicScript;
 
 interface ExportPanelProps {
   productName: string;
-  elements: VSLElements | null;
-  script: Script | null;
+  elements: Elements | null;
+  script: AnyScript | null;
   storyboard: StoryboardSection[] | null;
+  scriptFormat: ScriptFormat;
 }
 
 const exportOptions: { format: ExportFormat; label: string; description: string; icon: React.ElementType }[] = [
@@ -28,9 +32,11 @@ export function ExportPanel({
   elements,
   script,
   storyboard,
+  scriptFormat,
 }: ExportPanelProps) {
   const { toast } = useToast();
   const [exportedFormat, setExportedFormat] = useState<ExportFormat | null>(null);
+  const isVSL = scriptFormat === "vsl";
 
   if (!storyboard) {
     return (
@@ -40,7 +46,7 @@ export function ExportPanel({
             <Download className="h-12 w-12 text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold mb-2">No Storyboard Yet</h3>
             <p className="text-muted-foreground">
-              Complete all previous steps to export your VSL project.
+              Complete all previous steps to export your {isVSL ? "VSL" : "cinematic"} project.
             </p>
           </CardContent>
         </Card>
@@ -51,6 +57,7 @@ export function ExportPanel({
   const generateExport = (format: ExportFormat): string => {
     const project = {
       productName,
+      scriptFormat,
       elements,
       script,
       storyboard,
@@ -68,7 +75,7 @@ export function ExportPanel({
         return generateImagePrompts(storyboard);
       
       case "voice-script":
-        return generateVoiceScript(script, storyboard);
+        return generateVoiceScript(script, storyboard, scriptFormat);
       
       case "notch":
         return generateNotchFormat(storyboard);
@@ -106,27 +113,39 @@ export function ExportPanel({
       .join("\n---\n\n");
   };
 
-  const generateVoiceScript = (script: Script | null, storyboard: StoryboardSection[]): string => {
+  const generateVoiceScript = (script: AnyScript | null, storyboard: StoryboardSection[], format: ScriptFormat): string => {
     if (!script) return "";
     
-    const sections = [
-      { key: "hook", label: "HOOK" },
-      { key: "problemAgitation", label: "PROBLEM AGITATION" },
-      { key: "solutionIntro", label: "SOLUTION INTRODUCTION" },
-      { key: "mechanismExplanation", label: "MECHANISM" },
-      { key: "benefitsStack", label: "BENEFITS" },
-      { key: "socialProof", label: "SOCIAL PROOF" },
-      { key: "offerStack", label: "OFFER" },
-      { key: "guarantee", label: "GUARANTEE" },
-      { key: "closeWithVisualization", label: "VISUALIZATION CLOSE" },
-      { key: "urgencyClose", label: "URGENCY CLOSE" },
-    ];
+    const sections = format === "vsl" 
+      ? [
+          { key: "hook", label: "HOOK" },
+          { key: "problemAgitation", label: "PROBLEM AGITATION" },
+          { key: "solutionIntro", label: "SOLUTION INTRODUCTION" },
+          { key: "mechanismExplanation", label: "MECHANISM" },
+          { key: "benefitsStack", label: "BENEFITS" },
+          { key: "socialProof", label: "SOCIAL PROOF" },
+          { key: "offerStack", label: "OFFER" },
+          { key: "guarantee", label: "GUARANTEE" },
+          { key: "closeWithVisualization", label: "VISUALIZATION CLOSE" },
+          { key: "urgencyClose", label: "URGENCY CLOSE" },
+        ]
+      : [
+          { key: "stimulation", label: "STIMULATION (0-2s)" },
+          { key: "captivation", label: "CAPTIVATION (2-6s)" },
+          { key: "anticipation", label: "ANTICIPATION (6-40s)" },
+          { key: "validation", label: "VALIDATION (40-50s)" },
+          { key: "affectionRevelation", label: "AFFECTION + REVELATION (50-60s)" },
+          { key: "impliedCuriosity", label: "IMPLIED CURIOSITY" },
+        ];
 
     return sections
-      .filter((s) => script[s.key as keyof Script])
+      .filter((s) => (script as any)[s.key])
       .map((s) => {
-        const content = script[s.key as keyof Script];
-        const sectionScenes = storyboard.find((st) => st.name.toLowerCase().includes(s.key.toLowerCase()));
+        const content = (script as any)[s.key];
+        const sectionScenes = storyboard.find((st) => 
+          st.name.toLowerCase().includes(s.key.toLowerCase()) ||
+          s.label.toLowerCase().includes(st.name.toLowerCase())
+        );
         const totalDuration = sectionScenes?.scenes.reduce((acc, scene) => acc + scene.duration, 0) || 0;
         
         return `=== ${s.label} [${totalDuration}s] ===\n\n${content}`;
@@ -137,6 +156,7 @@ export function ExportPanel({
   const generateNotchFormat = (storyboard: StoryboardSection[]): string => {
     const notchData = {
       version: "1.0",
+      scriptFormat,
       timeline: storyboard.flatMap((section, sectionIndex) => {
         let startTime = 0;
         return section.scenes.map((scene, sceneIndex) => {
@@ -167,7 +187,8 @@ export function ExportPanel({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${productName.replace(/\s+/g, "-").toLowerCase()}-vsl.${format === "json" || format === "notch" ? "json" : format === "csv" ? "csv" : "txt"}`;
+    const prefix = isVSL ? "vsl" : "cinematic";
+    link.download = `${productName.replace(/\s+/g, "-").toLowerCase()}-${prefix}.${format === "json" || format === "notch" ? "json" : format === "csv" ? "csv" : "txt"}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -189,19 +210,28 @@ export function ExportPanel({
     });
   };
 
+  // Calculate benefits count safely
+  const getBenefitsCount = (): number => {
+    if (!elements) return 0;
+    if ('benefits' in elements && Array.isArray(elements.benefits)) {
+      return elements.benefits.length;
+    }
+    return 0;
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
       <div className="text-center space-y-4">
         <Badge variant="default" className="px-4 py-1">
           <CheckCircle2 className="mr-1 h-3 w-3" />
-          VSL Complete
+          {isVSL ? "VSL" : "Cinematic Film"} Complete
         </Badge>
         <h2 className="text-3xl font-bold tracking-tight">
-          Export Your <span className="gradient-text">VSL Project</span>
+          Export Your <span className="gradient-text">{isVSL ? "VSL" : "Cinematic"} Project</span>
         </h2>
         <p className="text-muted-foreground max-w-2xl mx-auto">
-          Download your complete VSL package in various formats for production, 
+          Download your complete {isVSL ? "VSL" : "cinematic"} package in various formats for production, 
           voiceover recording, or video editing software.
         </p>
       </div>
@@ -228,20 +258,18 @@ export function ExportPanel({
             </div>
             <div className="bg-muted rounded-lg p-4 text-center">
               <div className="text-2xl font-bold text-primary">
-                {Math.round(
-                  storyboard.reduce(
-                    (acc, s) => acc + s.scenes.reduce((a, sc) => a + sc.duration, 0),
-                    0
-                  ) / 60
-                )}
+                {isVSL 
+                  ? Math.round(storyboard.reduce((acc, s) => acc + s.scenes.reduce((a, sc) => a + sc.duration, 0), 0) / 60)
+                  : storyboard.reduce((acc, s) => acc + s.scenes.reduce((a, sc) => a + sc.duration, 0), 0)
+                }
               </div>
-              <div className="text-sm text-muted-foreground">Minutes</div>
+              <div className="text-sm text-muted-foreground">{isVSL ? "Minutes" : "Seconds"}</div>
             </div>
             <div className="bg-muted rounded-lg p-4 text-center">
               <div className="text-2xl font-bold text-primary">
-                {elements?.benefits.length || 0}
+                {getBenefitsCount() || storyboard.length}
               </div>
-              <div className="text-sm text-muted-foreground">Key Benefits</div>
+              <div className="text-sm text-muted-foreground">{isVSL ? "Key Benefits" : "Story Beats"}</div>
             </div>
           </div>
         </CardContent>

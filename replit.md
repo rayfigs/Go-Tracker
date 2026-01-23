@@ -1,24 +1,50 @@
-# VSL Generator
+# VSL & Cinematic Script Generator
 
-AI-powered Video Sales Letter script generator with storyboards and image generation.
+AI-powered Video Sales Letter and Cinematic Film script generator with storyboards and image generation.
 
 ## Overview
 
-This application generates V4-caliber video sales letter scripts using Claude AI. It extracts VSL elements from business descriptions, generates professional scripts with the V4 framework, creates visual storyboards with scene-by-scene breakdowns, and supports multiple image generation providers.
+This application generates professional video scripts using Claude AI. It supports two formats:
+
+1. **VSL Format (V4 Framework)**: Traditional video sales letter scripts with visceral hooks, nested loops, sticky metaphors, and guided visualization closes
+2. **Cinematic Format (Hype Jet 8.2)**: High-retention cinematic films with pattern interrupts, micro-turns every 5-7 seconds, and emotional payoffs
 
 ## Features
 
-- **Script Generation**: Extracts VSL elements and generates scripts with visceral hooks, nested loops, sticky metaphors, and guided visualization closes
+- **Dual Format Support**: Switch between VSL and Cinematic script formats
+- **Script Generation**: Extracts story elements and generates scripts based on chosen format
 - **Storyboard Generation**: Creates scene-by-scene storyboards with shot types, camera movements, dialog, and timing
 - **Image Generation**: Supports fal.ai, OpenAI DALL-E, Stability AI, and Replicate for generating scene images
+- **Multiple Visual Styles**: 35mm film, oil painting, stop motion, comic book, storybook, and more
 - **Export Options**: JSON, CSV, image prompts, voice script with timing, and Notch format
+
+## Script Formats
+
+### VSL Format (V4 Framework)
+- Visceral Hook
+- Problem Agitation
+- Solution Introduction
+- Unique Mechanism
+- Benefits Stack
+- Social Proof
+- Offer Stack
+- Guarantee
+- Guided Visualization Close
+- Urgency Close
+
+### Cinematic Format (Hype Jet 8.2)
+- Stimulation (0-2s): Pattern interrupt
+- Captivation (2-6s): Curiosity + stakes
+- Anticipation (6-40s): Escalation with micro-turns
+- Validation (40-50s): Payoff/reveal
+- Affection + Revelation (50-60s): Emotional imprint
 
 ## Architecture
 
 ### Frontend (React + TypeScript)
 - `client/src/pages/home.tsx` - Main application page with tab navigation
-- `client/src/components/vsl/` - VSL-specific components:
-  - `business-info-form.tsx` - Input form for business details
+- `client/src/components/vsl/` - Script-specific components:
+  - `business-info-form.tsx` - Input form with format selector (VSL/Cinematic)
   - `script-viewer.tsx` - Displays extracted elements and generated scripts
   - `storyboard-viewer.tsx` - Visualizes the storyboard sections and scenes
   - `scene-card.tsx` - Individual scene display with image generation
@@ -27,17 +53,17 @@ This application generates V4-caliber video sales letter scripts using Claude AI
 
 ### Backend (Express + Node.js)
 - `server/routes.ts` - API endpoints for script generation with streaming SSE responses
-- Uses Claude AI (claude-sonnet-4-5) via Replit AI Integrations
+- Uses Claude AI (claude-sonnet-4-5-20250514) via Replit AI Integrations
 
 ### Data Models (shared/schema.ts)
-- `VSLElements` - Extracted elements from business description
-- `Script` - Generated script sections
+- `VSLElements` / `CinematicElements` - Extracted elements from descriptions
+- `Script` / `CinematicScript` - Generated script structures
 - `StoryboardSection` - Section with scenes
 - `Scene` - Individual scene details
 
 ## API Endpoints
 
-- `POST /api/vsl/elements` - Generate VSL elements (streaming)
+- `POST /api/vsl/elements` - Generate VSL/Cinematic elements (streaming)
 - `POST /api/vsl/script` - Generate script from elements (streaming)
 - `POST /api/vsl/storyboard` - Generate storyboard from script (streaming)
 - `POST /api/vsl/generate-image` - Generate image for a scene
@@ -57,7 +83,8 @@ This application generates V4-caliber video sales letter scripts using Claude AI
 
 ## Recent Changes
 
-- Initial implementation of VSL Generator (January 2026)
-- Added streaming responses for real-time feedback during generation
-- Implemented error handling with toast notifications
-- Added support for multiple image generation providers
+- Added Cinematic format (Hype Jet 8.2) alongside VSL format (January 2026)
+- Increased max_tokens to 16384 for longer scripts
+- Added 60s and 90s duration options for cinematic format
+- Added new visual styles: 35mm film, oil painting, stop motion, comic book, storybook
+- Improved streaming response handling and error feedback

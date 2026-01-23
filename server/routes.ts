@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import Anthropic from "@anthropic-ai/sdk";
 import { generateElementsRequestSchema, generateScriptRequestSchema, generateStoryboardRequestSchema } from "@shared/schema";
-import type { VSLElements, Script, StoryboardSection, Scene } from "@shared/schema";
+import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, Scene } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 const anthropic = new Anthropic({
@@ -15,7 +15,7 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
-  // Generate VSL Elements from business description
+  // Generate VSL/Cinematic Elements from description
   app.post("/api/vsl/elements", async (req: Request, res: Response) => {
     try {
       const parsed = generateElementsRequestSchema.safeParse(req.body);
@@ -23,13 +23,41 @@ export async function registerRoutes(
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { businessDescription, productName } = parsed.data;
+      const { businessDescription, productName, scriptFormat } = parsed.data;
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
 
-      const prompt = `You are a world-class VSL (Video Sales Letter) copywriter. Analyze the following business description and extract the key VSL elements.
+      let prompt: string;
+
+      if (scriptFormat === "cinematic") {
+        prompt = `You are Hype Jet 8.2 — a Cinematic AI Scriptwriter & Story Marketing Strategist.
+
+Analyze the following project description and extract cinematic story elements for a high-retention short film.
+
+Project Name: ${productName}
+
+Description:
+${businessDescription}
+
+Extract and return the following elements in JSON format:
+{
+  "genre": "The genre/tone (thriller, drama, dark comedy, romance, sci-fi, inspirational, etc.)",
+  "mainCharacter": "Main character description - who they are, their flaw, their superpower",
+  "setting": "The visual setting - place, time of day, atmosphere",
+  "coreDesire": "What the character/audience deeply wants",
+  "worstFear": "What they dread or fear most",
+  "emotionalCore": "The core emotion driving the story (rage, grief, euphoria, hope, etc.)",
+  "visualStyle": "Visual approach (gritty, inspirational, premium, raw, etc.)",
+  "targetAudience": "Who this resonates with (optional)",
+  "offer": "What's being offered if commercial (optional)",
+  "callToAction": "The desired action (optional)"
+}
+
+Think cinematically. Focus on VISUAL storytelling, emotional impact, and retention. Return ONLY the JSON object.`;
+      } else {
+        prompt = `You are a world-class VSL (Video Sales Letter) copywriter. Analyze the following business description and extract the key VSL elements.
 
 Business/Product Name: ${productName}
 
@@ -51,10 +79,11 @@ Extract and return the following elements in JSON format:
   "urgency": "Why they should act now"
 }
 
-Think through each element carefully, making them as specific and emotionally compelling as possible. Return ONLY the JSON object, no additional text.`;
+Think through each element carefully, making them as specific and emotionally compelling as possible. Return ONLY the JSON object.`;
+      }
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-4-5-20250514",
         max_tokens: 4096,
         messages: [{ role: "user", content: prompt }],
       });
@@ -73,14 +102,13 @@ Think through each element carefully, making them as specific and emotionally co
 
       // Parse the JSON response
       try {
-        // Find the outermost JSON object
         const jsonMatch = fullResponse.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
-          const elements = JSON.parse(jsonMatch[0]) as VSLElements;
+          const elements = JSON.parse(jsonMatch[0]);
           res.write(`data: ${JSON.stringify({ elements })}\n\n`);
         } else {
           console.error("No JSON found in response");
-          res.write(`data: ${JSON.stringify({ error: "Failed to extract VSL elements. Please try again." })}\n\n`);
+          res.write(`data: ${JSON.stringify({ error: "Failed to extract elements. Please try again." })}\n\n`);
         }
       } catch (parseError) {
         console.error("Failed to parse elements JSON:", parseError);
@@ -100,7 +128,7 @@ Think through each element carefully, making them as specific and emotionally co
     }
   });
 
-  // Generate VSL Script from elements
+  // Generate Script from elements
   app.post("/api/vsl/script", async (req: Request, res: Response) => {
     try {
       const parsed = generateScriptRequestSchema.safeParse(req.body);
@@ -108,15 +136,57 @@ Think through each element carefully, making them as specific and emotionally co
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { elements, scriptLength, productName } = parsed.data;
+      const { elements, scriptLength, productName, scriptFormat } = parsed.data;
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
 
-      const wordCount = scriptLength === "5" ? 750 : scriptLength === "10" ? 1500 : 4500;
+      let prompt: string;
 
-      const prompt = `You are a world-class VSL (Video Sales Letter) copywriter who has studied the V4 framework extensively. Create a ${scriptLength}-minute VSL script (approximately ${wordCount} words) for ${productName}.
+      if (scriptFormat === "cinematic") {
+        // Cinematic format (Hype Jet 8.2 style)
+        const durationSeconds = parseInt(scriptLength);
+        const isShort = durationSeconds <= 90;
+        
+        prompt = `You are Hype Jet 8.2 — a Cinematic AI Scriptwriter specializing in high-retention narrative films.
+
+Create a ${durationSeconds}-second cinematic script for "${productName}".
+
+STORY ELEMENTS:
+${JSON.stringify(elements, null, 2)}
+
+RETENTION ENGINE RULES (MANDATORY):
+1. 0–2s STIMULATION: Pattern interrupt - immediate visual shock, confession, or event. NO exposition.
+2. 2–6s CAPTIVATION: Curiosity + stakes. Viewer must understand topic fast AND need the answer.
+3. 6–${Math.floor(durationSeconds * 0.7)}s ANTICIPATION: Escalation with micro-turns every 5-7 seconds. Include misdirection, setbacks, reveals, unexpected choices.
+4. ${Math.floor(durationSeconds * 0.7)}–${Math.floor(durationSeconds * 0.85)}s VALIDATION: Payoff/reveal. Foreshadowed elements pay off here.
+5. ${Math.floor(durationSeconds * 0.85)}–${durationSeconds}s AFFECTION + REVELATION: Emotional imprint + future value. Leave them changed.
+6. IMPLIED CURIOSITY (Optional): Hook for what comes next.
+
+RULES:
+- NO exposition in first 6 seconds. Start with an EVENT.
+- Micro-turn every 5-7 seconds (new info, reversal, higher stakes)
+- Simple, modern language. Short sentences. High comprehension.
+- Visual > dialogue. Show don't tell.
+- If this includes a brand/offer: delay mention until after payoff, CTA only at the end.
+
+Return the script in this JSON format:
+{
+  "stimulation": "0-2s: The pattern interrupt opening. Pure visual/action. [Write the actual script content here]",
+  "captivation": "2-6s: Curiosity hook + stakes established. [Write the actual script content here]",
+  "anticipation": "6-${Math.floor(durationSeconds * 0.7)}s: The escalation with micro-turns. [Write the full script content with multiple beats here]",
+  "validation": "${Math.floor(durationSeconds * 0.7)}-${Math.floor(durationSeconds * 0.85)}s: The payoff/reveal. [Write the actual script content here]",
+  "affectionRevelation": "${Math.floor(durationSeconds * 0.85)}-${durationSeconds}s: Emotional imprint + future value. [Write the actual script content here]",
+  "impliedCuriosity": "Optional: Hook for what's next. [Write if applicable]"
+}
+
+Write VISUALLY. Each section should include both what we SEE and what we HEAR. Make it cinematic, not explanatory. Return ONLY the JSON object.`;
+      } else {
+        // VSL format
+        const wordCount = scriptLength === "5" ? 750 : scriptLength === "10" ? 1500 : 4500;
+
+        prompt = `You are a world-class VSL (Video Sales Letter) copywriter who has studied the V4 framework extensively. Create a ${scriptLength}-minute VSL script (approximately ${wordCount} words) for ${productName}.
 
 VSL ELEMENTS TO USE:
 ${JSON.stringify(elements, null, 2)}
@@ -148,10 +218,11 @@ Return the script in this JSON format:
 }
 
 Write compelling, conversational copy that sounds natural when spoken. Include emotional triggers, sensory language, and specific details. Return ONLY the JSON object.`;
+      }
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5",
-        max_tokens: 8192,
+        model: "claude-sonnet-4-5-20250514",
+        max_tokens: 16384,
         messages: [{ role: "user", content: prompt }],
       });
 
@@ -171,7 +242,7 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
       try {
         const jsonMatch = fullResponse.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
-          const script = JSON.parse(jsonMatch[0]) as Script;
+          const script = JSON.parse(jsonMatch[0]);
           res.write(`data: ${JSON.stringify({ script })}\n\n`);
         } else {
           console.error("No JSON found in script response");
@@ -203,63 +274,82 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { script, visualStyle, productName } = parsed.data;
+      const { script, visualStyle, productName, scriptFormat } = parsed.data;
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
 
-      const styleGuidance = {
+      const styleGuidance: Record<string, string> = {
         "talking-head": "Direct to camera shots, intimate close-ups, authentic feel, natural lighting",
-        "cinematic": "Film-style shots, dramatic lighting, sweeping camera moves, high production value",
+        "cinematic": "Film-style shots, dramatic lighting, sweeping camera moves, high production value, 35mm film look",
         "motion-graphics": "Animated text, infographics, dynamic transitions, clean modern aesthetic",
         "ugc": "User-generated content style, phone footage, raw authentic feel, testimonial style",
+        "realistic-film": "Realistic 35mm film photography, natural colors, cinematic depth of field",
+        "oil-painting": "Oil painting artistic style, rich textures, dramatic brushstrokes",
+        "stop-motion": "Stop frame animation style, tactile materials, handcrafted feel",
+        "comic-book": "90s comic book art style, bold lines, dynamic action poses, vibrant colors",
+        "storybook": "Storybook illustration style, warm and inviting, narrative visual storytelling",
       };
 
-      const prompt = `You are a professional video storyboard artist and VSL director. Create a detailed storyboard for a ${visualStyle} style VSL for ${productName}.
+      let sectionNames: string[];
+      if (scriptFormat === "cinematic") {
+        sectionNames = ["Stimulation", "Captivation", "Anticipation", "Validation", "Affection + Revelation"];
+      } else {
+        sectionNames = ["Hook", "Problem Agitation", "Solution Intro", "Mechanism", "Benefits", "Social Proof", "Offer", "Guarantee", "Visualization Close", "Urgency Close"];
+      }
+
+      const prompt = `You are a professional video storyboard artist and ${scriptFormat === "cinematic" ? "cinematic film" : "VSL"} director. Create a detailed storyboard for a ${visualStyle} style video for "${productName}".
 
 VISUAL STYLE: ${visualStyle}
-STYLE GUIDANCE: ${styleGuidance[visualStyle]}
+STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
 
 SCRIPT SECTIONS:
 ${JSON.stringify(script, null, 2)}
 
-Create a storyboard with 2-4 scenes per script section. Each scene should include:
-- Shot type (Close-up, Medium shot, Wide shot, etc.)
-- Camera movement (Static, Pan, Zoom, Dolly, etc.)
-- Dialog excerpt (the spoken words for this scene)
-- Visual description (what we see on screen)
+Create a storyboard with 2-3 scenes per script section. For cinematic format, follow the 12-panel storyboard sheet approach:
+- Panels 1-2: Disruption/Pattern interrupt
+- Panels 3-4: Curiosity establishment
+- Panels 5-8: Escalation with micro-turns
+- Panels 9-10: Payoff/reveal
+- Panels 11-12: Emotional resolution/future implication
+
+Each scene should include:
+- Shot type (Close-up, Medium shot, Wide shot, Extreme close-up, Over-the-shoulder, etc.)
+- Camera movement (Static, Pan, Zoom, Dolly, Tracking, Crane, Handheld, etc.)
+- Dialog excerpt (the spoken words or VO for this scene)
+- Visual description (what we see on screen - be specific and cinematic)
 - Duration in seconds
-- Image generation prompt (detailed prompt for AI image generation)
+- Image generation prompt (detailed prompt for AI image generation in ${visualStyle} style)
 
 Return the storyboard in this JSON format:
 {
   "sections": [
     {
-      "name": "Hook",
-      "description": "Opening sequence description",
+      "name": "Section Name",
+      "description": "Section description",
       "scenes": [
         {
           "id": "unique-id",
-          "sectionName": "Hook",
+          "sectionName": "Section Name",
           "sceneNumber": 1,
           "shotType": "Close-up",
           "cameraMovement": "Slow zoom in",
-          "dialog": "Exact dialog for this scene...",
-          "visualDescription": "What we see...",
+          "dialog": "Exact dialog/VO for this scene...",
+          "visualDescription": "Cinematic description of what we see...",
           "duration": 5,
-          "imagePrompt": "Detailed prompt for image generation..."
+          "imagePrompt": "Detailed ${visualStyle} style prompt for image generation..."
         }
       ]
     }
   ]
 }
 
-Make the visual descriptions vivid and specific. Image prompts should be detailed enough for AI image generation. Return ONLY the JSON object.`;
+Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI image generation and include the ${visualStyle} style. Return ONLY the JSON object.`;
 
       const stream = anthropic.messages.stream({
-        model: "claude-sonnet-4-5",
-        max_tokens: 8192,
+        model: "claude-sonnet-4-5-20250514",
+        max_tokens: 16384,
         messages: [{ role: "user", content: prompt }],
       });
 
