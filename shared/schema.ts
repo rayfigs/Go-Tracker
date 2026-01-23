@@ -140,11 +140,37 @@ export type Settings = z.infer<typeof settingsSchema>;
 export const exportFormats = ["json", "csv", "image-prompts", "voice-script", "notch"] as const;
 export type ExportFormat = typeof exportFormats[number];
 
-// Legacy user schema (keep for compatibility with template)
+// Database schemas
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
+// Projects table for saving work
+export const projects = pgTable("projects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  productName: text("product_name").notNull(),
+  businessDescription: text("business_description").notNull(),
+  scriptFormat: text("script_format").notNull().default("vsl"),
+  scriptLength: text("script_length").notNull().default("10"),
+  visualStyle: text("visual_style").notNull().default("cinematic"),
+  elements: jsonb("elements"),
+  script: jsonb("script"),
+  storyboard: jsonb("storyboard"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertProjectSchema = createInsertSchema(projects).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Project = typeof projects.$inferSelect;
+
+// Legacy user schema (keep for compatibility with template)
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
