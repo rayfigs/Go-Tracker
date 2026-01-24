@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import Anthropic from "@anthropic-ai/sdk";
-import { generateElementsRequestSchema, generateScriptRequestSchema, generateStoryboardRequestSchema, insertProjectSchema } from "@shared/schema";
+import { generateElementsRequestSchema, generateScriptRequestSchema, generateStoryboardRequestSchema, insertProjectSchema, refinePromptRequestSchema } from "@shared/schema";
 import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, Scene } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
@@ -559,6 +559,58 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
     }
   });
 
+  // AI Prompt Refinement endpoint
+  app.post("/api/vsl/refine-prompt", async (req: Request, res: Response) => {
+    try {
+      const parsed = refinePromptRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.message });
+      }
+
+      const { currentPrompt, feedback, characterProfiles } = parsed.data;
+
+      let characterContext = "";
+      if (characterProfiles && characterProfiles.length > 0) {
+        characterContext = `\n\nIMPORTANT - Use these consistent character descriptions in the refined prompt:\n${characterProfiles.map(c => 
+          `- ${c.name}${c.role ? ` (${c.role})` : ''}: ${c.description}${c.age ? `, age ${c.age}` : ''}`
+        ).join('\n')}`;
+      }
+
+      const prompt = `You are an expert image prompt engineer for AI image generation. Your task is to refine an existing image prompt based on user feedback.
+
+Current image prompt:
+"${currentPrompt}"
+
+User feedback:
+"${feedback}"
+${characterContext}
+
+Instructions:
+1. Analyze the user's feedback and understand what changes they want
+2. Modify the prompt accordingly while preserving the overall cinematic quality
+3. If character profiles are provided, incorporate their descriptions exactly for consistency
+4. Keep the prompt detailed and suitable for AI image generation
+5. Maintain the same style and format as the original prompt
+
+Return ONLY the refined prompt text, nothing else. No explanations, no quotes, just the new prompt.`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-5",
+        max_tokens: 1024,
+        messages: [{ role: "user", content: prompt }],
+      });
+
+      const refinedPrompt = response.content[0].type === "text" 
+        ? response.content[0].text.trim()
+        : currentPrompt;
+
+      res.json({ refinedPrompt });
+    } catch (error) {
+      console.error("Error refining prompt:", error);
+      res.status(500).json({ error: "Failed to refine prompt" });
+    }
+  });
+
   // Project management routes
   
   // Get all projects
@@ -575,7 +627,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Get single project
   app.get("/api/projects/:id", async (req: Request, res: Response) => {
     try {
-      const project = await storage.getProject(req.params.id);
+      const project = await storage.getProject(req.params.id as string);
       if (!project) {
         return res.status(404).json({ error: "Project not found" });
       }
@@ -604,7 +656,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Update project
   app.patch("/api/projects/:id", async (req: Request, res: Response) => {
     try {
-      const project = await storage.updateProject(req.params.id, req.body);
+      const project = await storage.updateProject(req.params.id as string, req.body);
       if (!project) {
         return res.status(404).json({ error: "Project not found" });
       }
@@ -618,7 +670,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Delete project
   app.delete("/api/projects/:id", async (req: Request, res: Response) => {
     try {
-      const deleted = await storage.deleteProject(req.params.id);
+      const deleted = await storage.deleteProject(req.params.id as string);
       if (!deleted) {
         return res.status(404).json({ error: "Project not found" });
       }
@@ -632,7 +684,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Reference Images API
   app.get("/api/projects/:projectId/reference-images", async (req: Request, res: Response) => {
     try {
-      const images = await storage.getReferenceImages(req.params.projectId);
+      const images = await storage.getReferenceImages(req.params.projectId as string);
       res.json(images);
     } catch (error) {
       console.error("Error fetching reference images:", error);
@@ -647,7 +699,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
         return res.status(400).json({ error: "Missing required fields: objectPath and filename" });
       }
       const image = await storage.createReferenceImage({
-        projectId: req.params.projectId,
+        projectId: req.params.projectId as string,
         objectPath,
         filename,
         contentType,
@@ -662,7 +714,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
 
   app.delete("/api/reference-images/:id", async (req: Request, res: Response) => {
     try {
-      const deleted = await storage.deleteReferenceImage(req.params.id);
+      const deleted = await storage.deleteReferenceImage(req.params.id as string);
       if (!deleted) {
         return res.status(404).json({ error: "Reference image not found" });
       }

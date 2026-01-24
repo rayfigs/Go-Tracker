@@ -3,8 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2 } from "lucide-react";
-import type { Scene } from "@shared/schema";
+import { Input } from "@/components/ui/input";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
+import type { Scene, CharacterProfile } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
@@ -13,6 +15,7 @@ interface SceneCardProps {
   onGenerateImage: () => void;
   hasApiKey: boolean;
   onPromptEdit?: (newPrompt: string) => void;
+  characterProfiles?: CharacterProfile[];
 }
 
 export function SceneCard({
@@ -22,9 +25,13 @@ export function SceneCard({
   onGenerateImage,
   hasApiKey,
   onPromptEdit,
+  characterProfiles,
 }: SceneCardProps) {
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
+  const [aiFeedback, setAiFeedback] = useState("");
+  const [isRefiningPrompt, setIsRefiningPrompt] = useState(false);
+  const [showAiFeedback, setShowAiFeedback] = useState(false);
 
   const handleSavePrompt = () => {
     if (onPromptEdit && editedPrompt !== scene.imagePrompt) {
@@ -36,6 +43,29 @@ export function SceneCard({
   const handleCancelEdit = () => {
     setEditedPrompt(scene.imagePrompt);
     setIsEditingPrompt(false);
+  };
+
+  const handleAiRefine = async () => {
+    if (!aiFeedback.trim() || !onPromptEdit) return;
+    
+    setIsRefiningPrompt(true);
+    try {
+      const response = await apiRequest("POST", "/api/vsl/refine-prompt", {
+        currentPrompt: scene.imagePrompt,
+        feedback: aiFeedback,
+        characterProfiles: characterProfiles || [],
+      });
+      const data = await response.json();
+      if (data.refinedPrompt) {
+        onPromptEdit(data.refinedPrompt);
+        setAiFeedback("");
+        setShowAiFeedback(false);
+      }
+    } catch (error) {
+      console.error("Failed to refine prompt:", error);
+    } finally {
+      setIsRefiningPrompt(false);
+    }
   };
   return (
     <Card className="overflow-visible hover-elevate">
@@ -99,17 +129,77 @@ export function SceneCard({
               Image Prompt
             </span>
             {onPromptEdit && !isEditingPrompt && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2"
-                onClick={() => setIsEditingPrompt(true)}
-                data-testid={`button-edit-prompt-${scene.id}`}
-              >
-                <Pencil className="h-3 w-3" />
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowAiFeedback(!showAiFeedback)}
+                  title="AI Refine"
+                  data-testid={`button-ai-refine-${scene.id}`}
+                >
+                  <Sparkles className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsEditingPrompt(true)}
+                  title="Edit Manually"
+                  data-testid={`button-edit-prompt-${scene.id}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              </div>
             )}
           </div>
+          
+          {/* AI Feedback Input */}
+          {showAiFeedback && !isEditingPrompt && (
+            <div className="space-y-2 p-2 bg-muted/50 rounded-md">
+              <p className="text-xs text-muted-foreground">
+                Describe what you want to change:
+              </p>
+              <Input
+                value={aiFeedback}
+                onChange={(e) => setAiFeedback(e.target.value)}
+                placeholder="e.g., Make the lighting warmer, add rain..."
+                className="text-xs"
+                disabled={isRefiningPrompt}
+                onKeyDown={(e) => e.key === 'Enter' && handleAiRefine()}
+                data-testid={`input-ai-feedback-${scene.id}`}
+              />
+              <div className="flex justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setShowAiFeedback(false);
+                    setAiFeedback("");
+                  }}
+                  disabled={isRefiningPrompt}
+                  data-testid={`button-cancel-ai-${scene.id}`}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleAiRefine}
+                  disabled={isRefiningPrompt || !aiFeedback.trim()}
+                  data-testid={`button-apply-ai-${scene.id}`}
+                >
+                  {isRefiningPrompt ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <>
+                      <Sparkles className="h-3 w-3 mr-1" />
+                      Apply
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+          
           {isEditingPrompt ? (
             <div className="space-y-2">
               <Textarea
@@ -121,21 +211,19 @@ export function SceneCard({
               <div className="flex justify-end gap-1">
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="h-6 px-2"
+                  size="icon"
                   onClick={handleCancelEdit}
                   data-testid={`button-cancel-prompt-${scene.id}`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="h-6 px-2"
+                  size="icon"
                   onClick={handleSavePrompt}
                   data-testid={`button-save-prompt-${scene.id}`}
                 >
-                  <Check className="h-3 w-3" />
+                  <Check className="h-4 w-4" />
                 </Button>
               </div>
             </div>

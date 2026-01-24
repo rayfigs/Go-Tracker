@@ -144,6 +144,17 @@ export const generateStoryboardRequestSchema = z.object({
 
 export type GenerateStoryboardRequest = z.infer<typeof generateStoryboardRequestSchema>;
 
+// Character profile for consistent characters across scenes
+export const characterProfileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(), // Physical appearance, clothing, distinctive features
+  age: z.string().optional(),
+  role: z.string().optional(), // protagonist, antagonist, supporting, etc.
+});
+
+export type CharacterProfile = z.infer<typeof characterProfileSchema>;
+
 // Settings for API keys (stored client-side)
 export const settingsSchema = z.object({
   imageProvider: z.enum(["fal", "openai", "stability", "replicate"]).default("fal"),
@@ -151,9 +162,19 @@ export const settingsSchema = z.object({
   openaiApiKey: z.string().optional(),
   stabilityApiKey: z.string().optional(),
   replicateApiKey: z.string().optional(),
+  characterProfiles: z.array(characterProfileSchema).optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
+
+// Prompt refinement request schema
+export const refinePromptRequestSchema = z.object({
+  currentPrompt: z.string(),
+  feedback: z.string(),
+  characterProfiles: z.array(characterProfileSchema).optional(),
+});
+
+export type RefinePromptRequest = z.infer<typeof refinePromptRequestSchema>;
 
 // Export formats
 export const exportFormats = ["json", "csv", "image-prompts", "voice-script", "notch"] as const;

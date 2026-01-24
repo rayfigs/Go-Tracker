@@ -1,12 +1,16 @@
+import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle2, Key, ExternalLink } from "lucide-react";
-import type { Settings } from "@shared/schema";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertCircle, CheckCircle2, Key, ExternalLink, Users, Plus, Trash2 } from "lucide-react";
+import type { Settings, CharacterProfile } from "@shared/schema";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -94,118 +98,293 @@ export function SettingsDialog({
 
   const apiKey = getCurrentApiKey();
   const isKeyValid = apiKey && apiKey.length > 0;
+  
+  const [newCharacter, setNewCharacter] = useState<Partial<CharacterProfile>>({
+    name: "",
+    description: "",
+    age: "",
+    role: "",
+  });
+
+  const characterProfiles = settings.characterProfiles || [];
+
+  const generateId = (): string => {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  };
+
+  const handleAddCharacter = () => {
+    if (!newCharacter.name || !newCharacter.description) return;
+    
+    const character: CharacterProfile = {
+      id: generateId(),
+      name: newCharacter.name,
+      description: newCharacter.description,
+      age: newCharacter.age || undefined,
+      role: newCharacter.role || undefined,
+    };
+    
+    onSettingsChange({
+      ...settings,
+      characterProfiles: [...characterProfiles, character],
+    });
+    
+    setNewCharacter({ name: "", description: "", age: "", role: "" });
+  };
+
+  const handleRemoveCharacter = (id: string) => {
+    onSettingsChange({
+      ...settings,
+      characterProfiles: characterProfiles.filter((c) => c.id !== id),
+    });
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl max-h-[85vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Key className="h-5 w-5" />
             Settings
           </DialogTitle>
           <DialogDescription>
-            Configure your image generation provider and API keys.
+            Configure image generation and character profiles for consistency.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
-          {/* Image Provider Selection */}
-          <div className="space-y-3">
-            <Label>Image Generation Provider</Label>
-            <Select
-              value={settings.imageProvider}
-              onValueChange={(value) =>
-                onSettingsChange({
-                  ...settings,
-                  imageProvider: value as Settings["imageProvider"],
-                })
-              }
-            >
-              <SelectTrigger data-testid="select-image-provider">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {imageProviders.map((provider) => (
-                  <SelectItem key={provider.value} value={provider.value}>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{provider.label}</span>
-                      <span className="text-muted-foreground text-sm">
-                        - {provider.description}
-                      </span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <Tabs defaultValue="api" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="api" className="gap-2" data-testid="tab-settings-api">
+              <Key className="h-4 w-4" />
+              API Keys
+            </TabsTrigger>
+            <TabsTrigger value="characters" className="gap-2" data-testid="tab-settings-characters">
+              <Users className="h-4 w-4" />
+              Characters
+            </TabsTrigger>
+          </TabsList>
 
-          {/* API Key Input */}
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium">
-                  {currentProvider?.label} API Key
-                </CardTitle>
-                {apiKey && (
-                  <Badge
-                    variant={isKeyValid ? "default" : "destructive"}
-                    className="text-xs"
-                  >
-                    {isKeyValid ? (
-                      <>
-                        <CheckCircle2 className="mr-1 h-3 w-3" />
-                        Valid format
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle className="mr-1 h-3 w-3" />
-                        Invalid format
-                      </>
-                    )}
-                  </Badge>
-                )}
-              </div>
-              <CardDescription>
-                Expected format: <code className="text-xs bg-muted px-1 py-0.5 rounded">{currentProvider?.keyHint}</code>
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Input
-                type="password"
-                placeholder={`Enter your ${currentProvider?.label} API key`}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                data-testid="input-api-key"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                asChild
+          <TabsContent value="api" className="space-y-4 mt-4">
+            {/* Image Provider Selection */}
+            <div className="space-y-3">
+              <Label>Image Generation Provider</Label>
+              <Select
+                value={settings.imageProvider}
+                onValueChange={(value) =>
+                  onSettingsChange({
+                    ...settings,
+                    imageProvider: value as Settings["imageProvider"],
+                  })
+                }
               >
-                <a
-                  href={currentProvider?.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="link-get-api-key"
-                >
-                  <ExternalLink className="mr-2 h-4 w-4" />
-                  Get API Key from {currentProvider?.label}
-                </a>
-              </Button>
-            </CardContent>
-          </Card>
+                <SelectTrigger data-testid="select-image-provider">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {imageProviders.map((provider) => (
+                    <SelectItem key={provider.value} value={provider.value}>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{provider.label}</span>
+                        <span className="text-muted-foreground text-sm">
+                          - {provider.description}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-          {/* Info Note */}
-          <div className="text-xs text-muted-foreground space-y-1">
-            <p>
-              API keys are stored locally in your browser and never sent to our servers.
-            </p>
-            <p>
-              Script generation uses Claude AI which is included at no extra cost.
-            </p>
-          </div>
-        </div>
+            {/* API Key Input */}
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="text-sm font-medium">
+                    {currentProvider?.label} API Key
+                  </CardTitle>
+                  {apiKey && (
+                    <Badge
+                      variant={isKeyValid ? "default" : "destructive"}
+                      className="text-xs"
+                    >
+                      {isKeyValid ? (
+                        <>
+                          <CheckCircle2 className="mr-1 h-3 w-3" />
+                          Valid format
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="mr-1 h-3 w-3" />
+                          Invalid format
+                        </>
+                      )}
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription>
+                  Expected format: <code className="text-xs bg-muted px-1 py-0.5 rounded">{currentProvider?.keyHint}</code>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Input
+                  type="password"
+                  placeholder={`Enter your ${currentProvider?.label} API key`}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  data-testid="input-api-key"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  asChild
+                >
+                  <a
+                    href={currentProvider?.docsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-get-api-key"
+                  >
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    Get API Key from {currentProvider?.label}
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Info Note */}
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p>
+                API keys are stored locally in your browser and never sent to our servers.
+              </p>
+              <p>
+                Script generation uses Claude AI which is included at no extra cost.
+              </p>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="characters" className="space-y-4 mt-4">
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                Define recurring characters to maintain visual consistency across all scenes.
+                These descriptions will be included when using AI to refine prompts.
+              </p>
+            </div>
+
+            {/* Add New Character */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">Add New Character</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Name</Label>
+                    <Input
+                      placeholder="e.g., Sarah"
+                      value={newCharacter.name}
+                      onChange={(e) => setNewCharacter({ ...newCharacter, name: e.target.value })}
+                      data-testid="input-character-name"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Role (optional)</Label>
+                    <Input
+                      placeholder="e.g., protagonist"
+                      value={newCharacter.role}
+                      onChange={(e) => setNewCharacter({ ...newCharacter, role: e.target.value })}
+                      data-testid="input-character-role"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Age (optional)</Label>
+                  <Input
+                    placeholder="e.g., 30s"
+                    value={newCharacter.age}
+                    onChange={(e) => setNewCharacter({ ...newCharacter, age: e.target.value })}
+                    data-testid="input-character-age"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Visual Description</Label>
+                  <Textarea
+                    placeholder="Detailed physical description: hair color, skin tone, build, distinctive features, typical clothing..."
+                    value={newCharacter.description}
+                    onChange={(e) => setNewCharacter({ ...newCharacter, description: e.target.value })}
+                    className="min-h-[80px] text-sm"
+                    data-testid="input-character-description"
+                  />
+                </div>
+                <Button
+                  onClick={handleAddCharacter}
+                  disabled={!newCharacter.name || !newCharacter.description}
+                  className="w-full"
+                  data-testid="button-add-character"
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Character
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Existing Characters */}
+            {characterProfiles.length > 0 && (
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Saved Characters ({characterProfiles.length})</Label>
+                <ScrollArea className="h-[200px]">
+                  <div className="space-y-2 pr-4">
+                    {characterProfiles.map((character) => (
+                      <Card key={character.id} className="overflow-hidden">
+                        <CardContent className="p-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-sm">{character.name}</span>
+                                {character.role && (
+                                  <Badge variant="secondary" className="text-xs">{character.role}</Badge>
+                                )}
+                                {character.age && (
+                                  <Badge variant="outline" className="text-xs">{character.age}</Badge>
+                                )}
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                {character.description}
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 shrink-0"
+                              onClick={() => handleRemoveCharacter(character.id)}
+                              data-testid={`button-remove-character-${character.id}`}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </ScrollArea>
+              </div>
+            )}
+
+            {characterProfiles.length === 0 && (
+              <div className="text-center py-6 text-muted-foreground">
+                <Users className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p className="text-sm">No characters defined yet</p>
+                <p className="text-xs">Add characters above to maintain visual consistency</p>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );
