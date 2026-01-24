@@ -251,11 +251,13 @@ export function SceneCard({
               <img
                 src={imageUrl}
                 alt={`Scene ${scene.sceneNumber}`}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full"
                 style={{
-                  transform: `scale(${localFraming.zoom / 100})`,
+                  objectFit: localFraming.zoom < 100 ? 'contain' : 'cover',
+                  transform: localFraming.zoom >= 100 ? `scale(${localFraming.zoom / 100})` : 'none',
                   transformOrigin: `${localFraming.focalPointX}% ${localFraming.focalPointY}%`,
                   objectPosition: `${localFraming.focalPointX}% ${localFraming.focalPointY}%`,
+                  backgroundColor: 'black',
                 }}
               />
               {onFramingChange && (
