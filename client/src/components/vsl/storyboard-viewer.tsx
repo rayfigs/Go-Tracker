@@ -23,7 +23,7 @@ interface StoryboardViewerProps {
   isGenerating: boolean;
   streamingText: string;
   settings: Settings;
-  onSceneImageGenerated?: (sceneId: string, imageUrl: string) => void;
+  onSceneImageGenerated?: (sceneId: string, imageUrl: string, aspectRatio: AspectRatio) => void;
   onScenePromptEdit?: (sceneId: string, newPrompt: string, isOverride?: boolean, aspectRatio?: AspectRatio) => void;
   onSceneFramingChange?: (sceneId: string, framing: import("@shared/schema").ImageFraming) => void;
   referenceImages?: import("@shared/schema").ReferenceImage[];
@@ -67,20 +67,30 @@ export function StoryboardViewer({
   const [isGeneratingAll, setIsGeneratingAll] = useState(false);
   const isVSL = scriptFormat === "vsl";
 
-  // Load existing images from storyboard when it changes
+  // Get the effective image URL for a scene based on current aspect ratio
+  const getEffectiveImageUrl = useCallback((scene: Scene): string | undefined => {
+    const overrides = scene.imageUrlOverrides;
+    if (overrides && overrides[aspectRatio]) {
+      return overrides[aspectRatio];
+    }
+    return scene.imageUrl;
+  }, [aspectRatio]);
+
+  // Load existing images from storyboard when it changes or aspect ratio changes
   useEffect(() => {
     if (storyboard) {
       const existingImages = new Map<string, string>();
       storyboard.forEach((section) => {
         section.scenes.forEach((scene) => {
-          if (scene.imageUrl) {
-            existingImages.set(scene.id, scene.imageUrl);
+          const effectiveUrl = getEffectiveImageUrl(scene);
+          if (effectiveUrl) {
+            existingImages.set(scene.id, effectiveUrl);
           }
         });
       });
       setSceneImages(existingImages);
     }
-  }, [storyboard]);
+  }, [storyboard, aspectRatio, getEffectiveImageUrl]);
 
   if (!script) {
     return (
@@ -149,9 +159,9 @@ export function StoryboardViewer({
       // Update local state immediately
       setSceneImages((prev) => new Map(prev).set(scene.id, imageUrl));
       
-      // Notify parent to persist the image URL in the storyboard
+      // Notify parent to persist the image URL in the storyboard for the current aspect ratio
       if (onSceneImageGenerated) {
-        onSceneImageGenerated(scene.id, imageUrl);
+        onSceneImageGenerated(scene.id, imageUrl, aspectRatio);
       }
       
       return imageUrl;
@@ -173,11 +183,15 @@ export function StoryboardViewer({
     setIsGeneratingAll(true);
     
     try {
-      // Get all scenes, optionally filtering to only those without images
+      // Get all scenes, optionally filtering to only those without images for current aspect ratio
       const allScenes = storyboard.flatMap((section) => section.scenes);
       const scenesToGenerate = forceRegenerate 
         ? allScenes 
-        : allScenes.filter((scene) => !scene.imageUrl && !sceneImages.has(scene.id));
+        : allScenes.filter((scene) => {
+            // Check if scene has an image for the current aspect ratio
+            const effectiveUrl = getEffectiveImageUrl(scene);
+            return !effectiveUrl && !sceneImages.has(scene.id);
+          });
       
       // Generate images sequentially to avoid rate limits
       for (const scene of scenesToGenerate) {

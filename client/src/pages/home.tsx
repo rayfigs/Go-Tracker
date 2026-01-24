@@ -452,15 +452,31 @@ export default function Home() {
   const hasUnsavedChanges = productName || businessDescription || elements || script || storyboard;
 
   // Handler for when an image is generated for a scene
-  const handleSceneImageGenerated = (sceneId: string, imageUrl: string) => {
+  // Stores images in aspect ratio-specific overrides when not in landscape mode
+  const handleSceneImageGenerated = (sceneId: string, imageUrl: string, imageAspectRatio: AspectRatio) => {
     if (!storyboard) return;
     
     // Update the storyboard state with the new image URL
     const updatedStoryboard = storyboard.map((section) => ({
       ...section,
-      scenes: section.scenes.map((scene) =>
-        scene.id === sceneId ? { ...scene, imageUrl } : scene
-      ),
+      scenes: section.scenes.map((scene) => {
+        if (scene.id !== sceneId) return scene;
+        
+        // For landscape (default), update the base imageUrl
+        // For portrait/square, update the imageUrlOverrides
+        if (imageAspectRatio === "landscape") {
+          return { ...scene, imageUrl };
+        } else {
+          const currentOverrides = scene.imageUrlOverrides || {};
+          return {
+            ...scene,
+            imageUrlOverrides: {
+              ...currentOverrides,
+              [imageAspectRatio]: imageUrl,
+            },
+          };
+        }
+      }),
     }));
     setStoryboard(updatedStoryboard);
   };
