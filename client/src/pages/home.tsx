@@ -338,80 +338,77 @@ export default function Home() {
     if (!script) return;
     
     setIsGeneratingStoryboard(true);
-    setStoryboard(null);
-    setStreamingText("");
+    setStoryboard([]);
+    setStreamingText("Generating storyboard sections in parallel...");
     
     try {
-      const response = await fetch("/api/vsl/storyboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ script, visualStyle, productName, scriptFormat }),
-      });
-      
-      if (!response.ok) throw new Error("Failed to generate storyboard");
-      
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let fullText = "";
-      let buffer = "";
-      
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.content) {
-                fullText += data.content;
-                setStreamingText(fullText);
-              }
-              if (data.storyboard) {
-                console.log("Received storyboard data:", data.storyboard.length, "sections");
-                setStoryboard(data.storyboard);
-                toast({
-                  title: "Storyboard Complete",
-                  description: "Your visual storyboard has been generated successfully.",
-                });
-              }
-              if (data.done) {
-                console.log("Generation complete");
-              }
-              if (data.error) {
-                toast({
-                  title: "Error",
-                  description: data.error,
-                  variant: "destructive",
-                });
-              }
-            } catch (e) {
-              console.error("JSON parse error:", e, "line:", line.slice(0, 100));
-            }
-          }
-        }
-      }
-      
-      // Handle any remaining buffered data
-      if (buffer.startsWith("data: ")) {
+      // Get script sections to generate storyboards for
+      const scriptEntries = Object.entries(script as Record<string, string>);
+      const sectionData = scriptEntries.map(([key, content], index) => ({
+        sectionName: key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).trim(),
+        sectionContent: content,
+        sectionIndex: index,
+      }));
+
+      // Track which sections are being generated
+      const pendingSections = new Set(sectionData.map((_, i) => i));
+      const completedSections: (StoryboardSection | null)[] = new Array(sectionData.length).fill(null);
+
+      // Generate all sections in parallel
+      const generateSection = async (section: typeof sectionData[0]) => {
         try {
-          const data = JSON.parse(buffer.slice(6));
-          if (data.storyboard) {
-            console.log("Received storyboard from buffer:", data.storyboard.length, "sections");
-            setStoryboard(data.storyboard);
+          const response = await fetch("/api/vsl/storyboard-section", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...section,
+              visualStyle,
+              productName,
+              scriptFormat,
+            }),
+          });
+
+          if (!response.ok) throw new Error("Failed to generate section");
+          
+          const data = await response.json();
+          if (data.section) {
+            completedSections[section.sectionIndex] = data.section;
+            pendingSections.delete(section.sectionIndex);
+            
+            // Update storyboard with all completed sections in order
+            const orderedSections = completedSections.filter((s): s is StoryboardSection => s !== null);
+            setStoryboard([...orderedSections]);
+            setStreamingText(`Generated ${orderedSections.length}/${sectionData.length} sections...`);
+            
             toast({
-              title: "Storyboard Complete",
-              description: "Your visual storyboard has been generated successfully.",
+              title: `Section Ready`,
+              description: `${data.section.name} has been generated.`,
             });
           }
-        } catch (e) {
-          console.error("Buffer parse error:", e);
+        } catch (error) {
+          console.error(`Error generating section ${section.sectionName}:`, error);
+          pendingSections.delete(section.sectionIndex);
         }
+      };
+
+      // Start all section generations in parallel
+      await Promise.all(sectionData.map(generateSection));
+
+      // Final update with all completed sections
+      const finalSections = completedSections.filter((s): s is StoryboardSection => s !== null);
+      setStoryboard(finalSections);
+      
+      if (finalSections.length > 0) {
+        toast({
+          title: "Storyboard Complete",
+          description: `Generated ${finalSections.length} sections successfully.`,
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to generate any storyboard sections.",
+          variant: "destructive",
+        });
       }
     } catch (error) {
       console.error("Error generating storyboard:", error);
@@ -422,6 +419,7 @@ export default function Home() {
       });
     } finally {
       setIsGeneratingStoryboard(false);
+      setStreamingText("");
     }
   };
 
