@@ -466,14 +466,30 @@ export default function Home() {
   };
 
   // Handler for when a scene prompt is edited
-  const handleScenePromptEdit = (sceneId: string, newPrompt: string) => {
+  // If isOverride is true and aspectRatio is provided, save as aspect ratio-specific override
+  const handleScenePromptEdit = (sceneId: string, newPrompt: string, isOverride?: boolean, overrideAspectRatio?: AspectRatio) => {
     if (!storyboard) return;
     
     const updatedStoryboard = storyboard.map((section) => ({
       ...section,
-      scenes: section.scenes.map((scene) =>
-        scene.id === sceneId ? { ...scene, imagePrompt: newPrompt } : scene
-      ),
+      scenes: section.scenes.map((scene) => {
+        if (scene.id !== sceneId) return scene;
+        
+        if (isOverride && overrideAspectRatio) {
+          // Save as aspect ratio-specific override
+          const currentOverrides = scene.imagePromptOverrides || {};
+          return {
+            ...scene,
+            imagePromptOverrides: {
+              ...currentOverrides,
+              [overrideAspectRatio]: newPrompt,
+            },
+          };
+        } else {
+          // Update the base prompt (landscape is the default)
+          return { ...scene, imagePrompt: newPrompt };
+        }
+      }),
     }));
     setStoryboard(updatedStoryboard);
   };
