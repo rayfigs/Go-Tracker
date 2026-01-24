@@ -305,6 +305,7 @@ export function StoryboardViewer({
                       onGenerateImage={() => handleGenerateImage(scene)}
                       hasApiKey={hasApiKey}
                       onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
+                      characterProfiles={settings.characterProfiles}
                     />
                   ))}
                 </div>

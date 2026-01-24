@@ -103,11 +103,19 @@ export function ReferenceImages({ projectId }: ReferenceImagesProps) {
 
   if (!projectId) {
     return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center justify-center py-8 text-center">
-          <ImageIcon className="h-8 w-8 text-muted-foreground mb-2" />
-          <p className="text-sm text-muted-foreground">
-            Save your project to upload reference images
+      <Card className="border-dashed border-primary/30 bg-primary/5">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-primary" />
+            Reference Images
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-center">
+          <p className="text-sm text-muted-foreground mb-2">
+            Upload photos of your location or inspiration images to ground your visuals
+          </p>
+          <p className="text-xs text-primary font-medium">
+            Save your project first to enable uploads
           </p>
         </CardContent>
       </Card>

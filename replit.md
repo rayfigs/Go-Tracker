@@ -19,6 +19,11 @@ This application generates professional video scripts using Claude AI. It suppor
 - **Export Options**: JSON, CSV, image prompts, voice script with timing, and Notch format
 - **Location-Grounded Imagery**: Set a real-world address to ground all visuals in authentic architectural and regional details
 - **Aspect Ratio Control**: Choose landscape (16:9), portrait (9:16), or square (1:1) framing for storyboard images
+- **AI Prompt Refinement**: Use natural language feedback to refine scene image prompts with Claude AI
+- **Character Profiles**: Define recurring characters with detailed descriptions for visual consistency across scenes
+- **Reference Images**: Upload photos of locations or inspiration images to guide visual generation
+- **Scene Prompt Editing**: Manually edit or AI-refine image prompts for each scene
+- **Text Layer Editor**: Add post-production text overlays separate from AI-generated images
 
 ## Script Formats
 
@@ -69,6 +74,7 @@ This application generates professional video scripts using Claude AI. It suppor
 - `POST /api/vsl/script` - Generate script from elements (streaming)
 - `POST /api/vsl/storyboard` - Generate storyboard from script (streaming)
 - `POST /api/vsl/generate-image` - Generate image for a scene
+- `POST /api/vsl/refine-prompt` - Refine image prompt using natural language feedback
 
 ## Design System
 
@@ -94,6 +100,9 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added AI prompt refinement feature for natural language feedback on scene prompts (January 2026)
+- Added character profiles system for consistent characters across scenes (January 2026)
+- Improved reference images visibility with clear guidance when project not saved (January 2026)
 - Added location field for grounding storyboard visuals in real-world addresses (January 2026)
 - Added aspect ratio selector (landscape 16:9, portrait 9:16, square 1:1) for storyboard images (January 2026)
 - Added project save/load functionality with database persistence (January 2026)
