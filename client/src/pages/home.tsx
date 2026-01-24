@@ -462,8 +462,8 @@ export default function Home() {
         await apiRequest("PATCH", `/api/projects/${projectId}`, {
           storyboard: storyboardToSave,
         });
-        // Invalidate cache to keep UI in sync
-        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+        // Note: Not invalidating cache here to avoid UI flicker during bulk generation
+        // The local storyboard state is authoritative; cache will sync on next manual save
       } catch (error) {
         console.error("Failed to auto-save storyboard:", error);
         // Silent failure is acceptable for auto-save - user can manually save
@@ -474,37 +474,42 @@ export default function Home() {
   // Handler for when an image is generated for a scene
   // Stores images in aspect ratio-specific overrides when not in landscape mode
   // Also auto-saves to database sequentially to handle bulk generation
+  // Uses functional setState to avoid stale closure issues during bulk generation
   const handleSceneImageGenerated = (sceneId: string, imageUrl: string, imageAspectRatio: AspectRatio) => {
-    if (!storyboard) return;
-    
-    // Update the storyboard state with the new image URL
-    const updatedStoryboard = storyboard.map((section) => ({
-      ...section,
-      scenes: section.scenes.map((scene) => {
-        if (scene.id !== sceneId) return scene;
-        
-        // For landscape (default), update the base imageUrl
-        // For portrait/square, update the imageUrlOverrides
-        if (imageAspectRatio === "landscape") {
-          return { ...scene, imageUrl };
-        } else {
-          const currentOverrides = scene.imageUrlOverrides || {};
-          return {
-            ...scene,
-            imageUrlOverrides: {
-              ...currentOverrides,
-              [imageAspectRatio]: imageUrl,
-            },
-          };
-        }
-      }),
-    }));
-    setStoryboard(updatedStoryboard);
-    
-    // Queue auto-save if project exists (sequential to prevent race conditions)
-    if (currentProjectId) {
-      queueStoryboardSave(updatedStoryboard, currentProjectId);
-    }
+    // Use functional update to get the latest storyboard state
+    setStoryboard((prevStoryboard) => {
+      if (!prevStoryboard) return prevStoryboard;
+      
+      // Update the storyboard state with the new image URL
+      const updatedStoryboard = prevStoryboard.map((section) => ({
+        ...section,
+        scenes: section.scenes.map((scene) => {
+          if (scene.id !== sceneId) return scene;
+          
+          // For landscape (default), update the base imageUrl
+          // For portrait/square, update the imageUrlOverrides
+          if (imageAspectRatio === "landscape") {
+            return { ...scene, imageUrl };
+          } else {
+            const currentOverrides = scene.imageUrlOverrides || {};
+            return {
+              ...scene,
+              imageUrlOverrides: {
+                ...currentOverrides,
+                [imageAspectRatio]: imageUrl,
+              },
+            };
+          }
+        }),
+      }));
+      
+      // Queue auto-save if project exists (sequential to prevent race conditions)
+      if (currentProjectId) {
+        queueStoryboardSave(updatedStoryboard, currentProjectId);
+      }
+      
+      return updatedStoryboard;
+    });
   };
 
   // Handler for when a scene prompt is edited
