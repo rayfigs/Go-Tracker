@@ -559,6 +559,32 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
     }
   });
 
+  // Helper function to fetch image and convert to base64
+  async function fetchImageAsBase64(url: string): Promise<{ base64: string; mediaType: string } | null> {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      
+      const contentType = response.headers.get('content-type') || 'image/png';
+      const arrayBuffer = await response.arrayBuffer();
+      const base64 = Buffer.from(arrayBuffer).toString('base64');
+      
+      let mediaType = 'image/png';
+      if (contentType.includes('jpeg') || contentType.includes('jpg')) {
+        mediaType = 'image/jpeg';
+      } else if (contentType.includes('gif')) {
+        mediaType = 'image/gif';
+      } else if (contentType.includes('webp')) {
+        mediaType = 'image/webp';
+      }
+      
+      return { base64, mediaType };
+    } catch (error) {
+      console.error('Failed to fetch image:', error);
+      return null;
+    }
+  }
+
   // AI Prompt Refinement endpoint
   app.post("/api/vsl/refine-prompt", async (req: Request, res: Response) => {
     try {
@@ -567,7 +593,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { currentPrompt, feedback, characterProfiles } = parsed.data;
+      const { currentPrompt, feedback, characterProfiles, imageUrl } = parsed.data;
 
       let characterContext = "";
       if (characterProfiles && characterProfiles.length > 0) {
@@ -576,7 +602,14 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
         ).join('\n')}`;
       }
 
-      const prompt = `You are an expert image prompt engineer for AI image generation. Your task is to refine an existing image prompt based on user feedback.
+      // Fetch image as base64 if URL provided
+      let imageData: { base64: string; mediaType: string } | null = null;
+      if (imageUrl) {
+        imageData = await fetchImageAsBase64(imageUrl);
+      }
+
+      const hasImage = !!imageData;
+      const textPrompt = `You are an expert image prompt engineer for AI image generation. Your task is to refine an existing image prompt based on user feedback.
 
 Current image prompt:
 "${currentPrompt}"
@@ -586,18 +619,42 @@ User feedback:
 ${characterContext}
 
 Instructions:
-1. Analyze the user's feedback and understand what changes they want
-2. Modify the prompt accordingly while preserving the overall cinematic quality
-3. If character profiles are provided, incorporate their descriptions exactly for consistency
-4. Keep the prompt detailed and suitable for AI image generation
-5. Maintain the same style and format as the original prompt
+1. ${hasImage ? 'Look at the provided image carefully and understand what was generated from the current prompt' : 'Analyze the current prompt'}
+2. Analyze the user's feedback and understand what changes they want
+3. ${hasImage ? 'Based on what you see in the image and the user feedback, modify the prompt to address their concerns' : 'Modify the prompt accordingly while preserving the overall cinematic quality'}
+4. If character profiles are provided, incorporate their descriptions exactly for consistency
+5. Keep the prompt detailed and suitable for AI image generation
+6. Maintain the same style and format as the original prompt
 
 Return ONLY the refined prompt text, nothing else. No explanations, no quotes, just the new prompt.`;
+
+      type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+      type MessageContent = 
+        | { type: "text"; text: string } 
+        | { type: "image"; source: { type: "base64"; media_type: ImageMediaType; data: string } };
+      
+      const messageContent: MessageContent[] = [];
+      
+      if (imageData) {
+        messageContent.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: imageData.mediaType as ImageMediaType,
+            data: imageData.base64,
+          },
+        });
+      }
+      
+      messageContent.push({
+        type: "text",
+        text: textPrompt,
+      });
 
       const response = await anthropic.messages.create({
         model: "claude-sonnet-4-5",
         max_tokens: 1024,
-        messages: [{ role: "user", content: prompt }],
+        messages: [{ role: "user", content: messageContent }],
       });
 
       const refinedPrompt = response.content[0].type === "text" 
