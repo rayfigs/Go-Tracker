@@ -21,28 +21,32 @@ const imageProviders = [
     label: "fal.ai",
     description: "Fast & affordable (Recommended)",
     docsUrl: "https://fal.ai",
-    keyPrefix: "fal_",
+    keyPattern: /^[a-f0-9-]{30,}$/i,
+    keyHint: "UUID format (e.g., xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
   },
   {
     value: "openai",
     label: "OpenAI DALL-E",
     description: "High quality images",
     docsUrl: "https://platform.openai.com",
-    keyPrefix: "sk-",
+    keyPattern: /^sk-/,
+    keyHint: "sk-...",
   },
   {
     value: "stability",
     label: "Stability AI",
     description: "Stable Diffusion models",
     docsUrl: "https://platform.stability.ai",
-    keyPrefix: "sk-",
+    keyPattern: /^sk-/,
+    keyHint: "sk-...",
   },
   {
     value: "replicate",
     label: "Replicate",
     description: "Various AI models",
     docsUrl: "https://replicate.com",
-    keyPrefix: "r8_",
+    keyPattern: /^r8_/,
+    keyHint: "r8_...",
   },
 ];
 
@@ -89,7 +93,7 @@ export function SettingsDialog({
   };
 
   const apiKey = getCurrentApiKey();
-  const isKeyValid = apiKey && apiKey.startsWith(currentProvider?.keyPrefix || "");
+  const isKeyValid = apiKey && currentProvider?.keyPattern?.test(apiKey);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -162,7 +166,7 @@ export function SettingsDialog({
                 )}
               </div>
               <CardDescription>
-                Keys should start with <code className="text-xs bg-muted px-1 py-0.5 rounded">{currentProvider?.keyPrefix}</code>
+                Expected format: <code className="text-xs bg-muted px-1 py-0.5 rounded">{currentProvider?.keyHint}</code>
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
