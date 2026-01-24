@@ -527,7 +527,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Generate image for a scene (placeholder - requires external API)
   app.post("/api/vsl/generate-image", async (req: Request, res: Response) => {
     try {
-      const { prompt, provider, apiKey } = req.body;
+      const { prompt, provider, apiKey, aspectRatio = "landscape" } = req.body;
 
       if (!prompt || !provider || !apiKey) {
         return res.status(400).json({ error: "Missing required fields" });
@@ -537,16 +537,16 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
 
       switch (provider) {
         case "fal":
-          imageUrl = await generateImageWithFal(prompt, apiKey);
+          imageUrl = await generateImageWithFal(prompt, apiKey, aspectRatio);
           break;
         case "openai":
-          imageUrl = await generateImageWithOpenAI(prompt, apiKey);
+          imageUrl = await generateImageWithOpenAI(prompt, apiKey, aspectRatio);
           break;
         case "stability":
-          imageUrl = await generateImageWithStability(prompt, apiKey);
+          imageUrl = await generateImageWithStability(prompt, apiKey, aspectRatio);
           break;
         case "replicate":
-          imageUrl = await generateImageWithReplicate(prompt, apiKey);
+          imageUrl = await generateImageWithReplicate(prompt, apiKey, aspectRatio);
           break;
         default:
           return res.status(400).json({ error: "Invalid provider" });
@@ -785,8 +785,47 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
   return httpServer;
 }
 
+// Helper function to get image dimensions for aspect ratio
+function getImageDimensions(aspectRatio: string): { width: number; height: number } {
+  switch (aspectRatio) {
+    case "portrait":
+      return { width: 576, height: 1024 };
+    case "square":
+      return { width: 1024, height: 1024 };
+    case "landscape":
+    default:
+      return { width: 1024, height: 576 };
+  }
+}
+
+// Helper to get fal.ai image size format
+function getFalImageSize(aspectRatio: string): string {
+  switch (aspectRatio) {
+    case "portrait":
+      return "portrait_9_16";
+    case "square":
+      return "square";
+    case "landscape":
+    default:
+      return "landscape_16_9";
+  }
+}
+
+// Helper to get OpenAI image size format
+function getOpenAIImageSize(aspectRatio: string): string {
+  switch (aspectRatio) {
+    case "portrait":
+      return "1024x1792";
+    case "square":
+      return "1024x1024";
+    case "landscape":
+    default:
+      return "1792x1024";
+  }
+}
+
 // Image generation helper functions
-async function generateImageWithFal(prompt: string, apiKey: string): Promise<string> {
+async function generateImageWithFal(prompt: string, apiKey: string, aspectRatio: string): Promise<string> {
   const response = await fetch("https://fal.run/fal-ai/flux/schnell", {
     method: "POST",
     headers: {
@@ -795,7 +834,7 @@ async function generateImageWithFal(prompt: string, apiKey: string): Promise<str
     },
     body: JSON.stringify({
       prompt,
-      image_size: "landscape_16_9",
+      image_size: getFalImageSize(aspectRatio),
       num_inference_steps: 4,
       num_images: 1,
       enable_safety_checker: true,
@@ -810,7 +849,7 @@ async function generateImageWithFal(prompt: string, apiKey: string): Promise<str
   return data.images?.[0]?.url || "";
 }
 
-async function generateImageWithOpenAI(prompt: string, apiKey: string): Promise<string> {
+async function generateImageWithOpenAI(prompt: string, apiKey: string, aspectRatio: string): Promise<string> {
   const response = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: {
@@ -821,7 +860,7 @@ async function generateImageWithOpenAI(prompt: string, apiKey: string): Promise<
       model: "dall-e-3",
       prompt,
       n: 1,
-      size: "1792x1024",
+      size: getOpenAIImageSize(aspectRatio),
     }),
   });
 
@@ -833,7 +872,8 @@ async function generateImageWithOpenAI(prompt: string, apiKey: string): Promise<
   return data.data?.[0]?.url || "";
 }
 
-async function generateImageWithStability(prompt: string, apiKey: string): Promise<string> {
+async function generateImageWithStability(prompt: string, apiKey: string, aspectRatio: string): Promise<string> {
+  const { width, height } = getImageDimensions(aspectRatio);
   const response = await fetch(
     "https://api.stability.ai/v1/generation/stable-diffusion-xl-1024-v1-0/text-to-image",
     {
@@ -846,8 +886,8 @@ async function generateImageWithStability(prompt: string, apiKey: string): Promi
       body: JSON.stringify({
         text_prompts: [{ text: prompt, weight: 1 }],
         cfg_scale: 7,
-        height: 576,
-        width: 1024,
+        height,
+        width,
         samples: 1,
         steps: 30,
       }),
@@ -863,7 +903,8 @@ async function generateImageWithStability(prompt: string, apiKey: string): Promi
   return base64 ? `data:image/png;base64,${base64}` : "";
 }
 
-async function generateImageWithReplicate(prompt: string, apiKey: string): Promise<string> {
+async function generateImageWithReplicate(prompt: string, apiKey: string, aspectRatio: string): Promise<string> {
+  const { width, height } = getImageDimensions(aspectRatio);
   // Start prediction
   const response = await fetch("https://api.replicate.com/v1/predictions", {
     method: "POST",
@@ -875,8 +916,8 @@ async function generateImageWithReplicate(prompt: string, apiKey: string): Promi
       version: "39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
       input: {
         prompt,
-        width: 1024,
-        height: 576,
+        width,
+        height,
         num_outputs: 1,
       },
     }),

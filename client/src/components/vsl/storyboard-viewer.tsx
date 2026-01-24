@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SceneCard } from "./scene-card";
 import { Loader2, Layout, Film, RefreshCw, ImageIcon, Pencil, Check, X } from "lucide-react";
-import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat } from "@shared/schema";
+import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat, AspectRatio } from "@shared/schema";
 
 type AnyScript = Script | CinematicScript;
 
@@ -16,6 +16,7 @@ interface StoryboardViewerProps {
   storyboard: StoryboardSection[] | null;
   visualStyle: VisualStyle;
   scriptFormat: ScriptFormat;
+  aspectRatio: AspectRatio;
   onGenerateStoryboard: () => void;
   isGenerating: boolean;
   streamingText: string;
@@ -41,6 +42,7 @@ export function StoryboardViewer({
   storyboard,
   visualStyle,
   scriptFormat,
+  aspectRatio,
   onGenerateStoryboard,
   isGenerating,
   streamingText,
@@ -53,6 +55,7 @@ export function StoryboardViewer({
   const [sceneImages, setSceneImages] = useState<Map<string, string>>(new Map());
   const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
   const [editedPromptText, setEditedPromptText] = useState<string>("");
+  const [isGeneratingAll, setIsGeneratingAll] = useState(false);
   const isVSL = scriptFormat === "vsl";
 
   // Load existing images from storyboard when it changes
@@ -86,11 +89,11 @@ export function StoryboardViewer({
     );
   }
 
-  const handleGenerateImage = async (scene: Scene) => {
+  const handleGenerateImage = async (scene: Scene): Promise<string | null> => {
     const apiKey = getApiKeyForProvider(settings);
     if (!apiKey) {
       console.error("No API key configured for image generation");
-      return;
+      return null;
     }
 
     setGeneratingImages((prev) => new Set(prev).add(scene.id));
@@ -103,19 +106,27 @@ export function StoryboardViewer({
           prompt: scene.imagePrompt,
           provider: settings.imageProvider,
           apiKey,
+          aspectRatio,
         }),
       });
 
       if (!response.ok) throw new Error("Failed to generate image");
 
       const data = await response.json();
-      setSceneImages((prev) => new Map(prev).set(scene.id, data.imageUrl));
+      const imageUrl = data.imageUrl;
+      
+      // Update local state immediately
+      setSceneImages((prev) => new Map(prev).set(scene.id, imageUrl));
+      
       // Notify parent to persist the image URL in the storyboard
       if (onSceneImageGenerated) {
-        onSceneImageGenerated(scene.id, data.imageUrl);
+        onSceneImageGenerated(scene.id, imageUrl);
       }
+      
+      return imageUrl;
     } catch (error) {
       console.error("Error generating image:", error);
+      return null;
     } finally {
       setGeneratingImages((prev) => {
         const newSet = new Set(prev);
@@ -128,11 +139,21 @@ export function StoryboardViewer({
   const handleGenerateAllImages = async () => {
     if (!storyboard) return;
     
-    const allScenes = storyboard.flatMap((section) => section.scenes);
-    for (const scene of allScenes) {
-      if (!sceneImages.has(scene.id)) {
+    setIsGeneratingAll(true);
+    
+    try {
+      // Get all scenes that don't have images yet
+      const allScenes = storyboard.flatMap((section) => section.scenes);
+      const scenesWithoutImages = allScenes.filter(
+        (scene) => !scene.imageUrl && !sceneImages.has(scene.id)
+      );
+      
+      // Generate images sequentially to avoid rate limits
+      for (const scene of scenesWithoutImages) {
         await handleGenerateImage(scene);
       }
+    } finally {
+      setIsGeneratingAll(false);
     }
   };
 
@@ -253,11 +274,20 @@ export function StoryboardViewer({
               {hasApiKey && (
                 <Button
                   onClick={handleGenerateAllImages}
-                  disabled={generatingImages.size > 0}
+                  disabled={generatingImages.size > 0 || isGeneratingAll}
                   data-testid="button-generate-all-images"
                 >
-                  <ImageIcon className="mr-2 h-4 w-4" />
-                  Generate All Images
+                  {isGeneratingAll ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Generating Images...
+                    </>
+                  ) : (
+                    <>
+                      <ImageIcon className="mr-2 h-4 w-4" />
+                      Generate All Images
+                    </>
+                  )}
                 </Button>
               )}
             </div>
@@ -295,7 +325,10 @@ export function StoryboardViewer({
                   </div>
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className={`grid gap-4 ${
+                  aspectRatio === "portrait" ? "md:grid-cols-3 lg:grid-cols-4" :
+                  "md:grid-cols-2 lg:grid-cols-3"
+                }`}>
                   {section.scenes.map((scene) => (
                     <SceneCard
                       key={scene.id}
@@ -306,6 +339,7 @@ export function StoryboardViewer({
                       hasApiKey={hasApiKey}
                       onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
                       characterProfiles={settings.characterProfiles}
+                      aspectRatio={aspectRatio}
                     />
                   ))}
                 </div>
