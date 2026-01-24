@@ -353,13 +353,16 @@ export default function Home() {
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
       let fullText = "";
+      let buffer = "";
       
       while (reader) {
         const { done, value } = await reader.read();
         if (done) break;
         
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n");
+        const chunk = decoder.decode(value, { stream: true });
+        buffer += chunk;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
         
         for (const line of lines) {
           if (line.startsWith("data: ")) {
@@ -370,11 +373,15 @@ export default function Home() {
                 setStreamingText(fullText);
               }
               if (data.storyboard) {
+                console.log("Received storyboard data:", data.storyboard.length, "sections");
                 setStoryboard(data.storyboard);
                 toast({
                   title: "Storyboard Complete",
                   description: "Your visual storyboard has been generated successfully.",
                 });
+              }
+              if (data.done) {
+                console.log("Generation complete");
               }
               if (data.error) {
                 toast({
@@ -383,10 +390,27 @@ export default function Home() {
                   variant: "destructive",
                 });
               }
-            } catch {
-              // Skip invalid JSON
+            } catch (e) {
+              console.error("JSON parse error:", e, "line:", line.slice(0, 100));
             }
           }
+        }
+      }
+      
+      // Handle any remaining buffered data
+      if (buffer.startsWith("data: ")) {
+        try {
+          const data = JSON.parse(buffer.slice(6));
+          if (data.storyboard) {
+            console.log("Received storyboard from buffer:", data.storyboard.length, "sections");
+            setStoryboard(data.storyboard);
+            toast({
+              title: "Storyboard Complete",
+              description: "Your visual storyboard has been generated successfully.",
+            });
+          }
+        } catch (e) {
+          console.error("Buffer parse error:", e);
         }
       }
     } catch (error) {

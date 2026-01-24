@@ -368,9 +368,12 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
 
       // Parse the JSON response
       try {
+        console.log("Storyboard full response length:", fullResponse.length);
         const jsonMatch = fullResponse.match(/\{[\s\S]*\}/);
+        console.log("JSON match found:", !!jsonMatch);
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
+          console.log("Parsed sections count:", parsed.sections?.length || 0);
           const storyboard: StoryboardSection[] = parsed.sections.map((section: any) => ({
             name: section.name,
             description: section.description || "",
@@ -386,6 +389,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
               imagePrompt: scene.imagePrompt || "",
             })),
           }));
+          console.log("Storyboard generated with", storyboard.length, "sections, sending to client");
           res.write(`data: ${JSON.stringify({ storyboard })}\n\n`);
         } else {
           console.error("No JSON found in storyboard response");
