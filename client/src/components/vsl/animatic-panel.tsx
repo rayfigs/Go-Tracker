@@ -20,6 +20,27 @@ import {
 import type { StoryboardSection, Scene, Settings, AspectRatio } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 
+// Helper function to preview cleaned dialog text (mirrors backend logic)
+function cleanDialogPreview(text: string): string {
+  let cleaned = text;
+  // Remove content in square brackets [Text overlay appears: ...]
+  cleaned = cleaned.replace(/\[[^\]]*\]/g, '');
+  // Remove content in parentheses (whispered, desperate)
+  cleaned = cleaned.replace(/\([^)]*\)/g, '');
+  // Remove VOICEOVER: or VO: prefixes
+  cleaned = cleaned.replace(/^(VOICEOVER|VO)\s*:\s*/gi, '');
+  cleaned = cleaned.replace(/\b(VOICEOVER|VO)\s*:\s*/gi, '');
+  // Remove AUDIO: descriptions
+  cleaned = cleaned.replace(/AUDIO\s*:\s*[^.]*\.?/gi, '');
+  // Remove SFX: or SOUND: descriptions
+  cleaned = cleaned.replace(/(SFX|SOUND)\s*:\s*[^.]*\.?/gi, '');
+  // Remove MUSIC: descriptions
+  cleaned = cleaned.replace(/MUSIC\s*:\s*[^.]*\.?/gi, '');
+  // Clean up extra whitespace
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  return cleaned;
+}
+
 interface AnimaticPanelProps {
   storyboard: StoryboardSection[] | null;
   settings: Settings;
@@ -48,6 +69,7 @@ export function AnimaticPanel({
 
   const allScenes = storyboard?.flatMap(section => section.scenes) || [];
   const scenesWithVoice = allScenes.filter(scene => scene.voiceUrl);
+  const scenesWithSpeakableText = allScenes.filter(scene => cleanDialogPreview(scene.dialog).length > 0);
   const scenesWithImages = allScenes.filter(scene => {
     if (aspectRatio === "landscape") return !!scene.imageUrl;
     return !!scene.imageUrlOverrides?.[aspectRatio];
@@ -63,7 +85,8 @@ export function AnimaticPanel({
   }, [aspectRatio]);
 
   const generateVoiceForScene = async (scene: Scene): Promise<string | null> => {
-    if (!hasElevenLabsKey || !scene.dialog.trim()) return null;
+    const cleanedDialog = cleanDialogPreview(scene.dialog);
+    if (!hasElevenLabsKey || !cleanedDialog) return null;
 
     setGeneratingVoices(prev => new Set(prev).add(scene.id));
     setError(null);
@@ -77,6 +100,11 @@ export function AnimaticPanel({
       });
 
       const data = await response.json();
+      
+      if (data.skipped) {
+        // No speakable text after cleaning - not an error
+        return null;
+      }
       
       if (data.audioUrl) {
         onSceneVoiceGenerated?.(scene.id, data.audioUrl);
@@ -102,7 +130,8 @@ export function AnimaticPanel({
     setIsGeneratingAllVoices(true);
     setError(null);
     
-    const scenesNeedingVoice = allScenes.filter(s => !s.voiceUrl && s.dialog.trim());
+    // Only try to generate for scenes with speakable text after cleaning
+    const scenesNeedingVoice = allScenes.filter(s => !s.voiceUrl && cleanDialogPreview(s.dialog).length > 0);
     setVoiceProgress({ current: 0, total: scenesNeedingVoice.length });
 
     for (let i = 0; i < scenesNeedingVoice.length; i++) {
@@ -244,7 +273,7 @@ export function AnimaticPanel({
                 <Button
                   className="w-full"
                   onClick={generateAllVoices}
-                  disabled={isGeneratingAllVoices || allScenes.every(s => s.voiceUrl)}
+                  disabled={isGeneratingAllVoices || scenesWithSpeakableText.length === 0 || scenesWithSpeakableText.every(s => s.voiceUrl)}
                   data-testid="button-generate-all-voices"
                 >
                   {isGeneratingAllVoices ? (
@@ -345,22 +374,28 @@ export function AnimaticPanel({
         <CardContent>
           <ScrollArea className="h-64">
             <div className="space-y-2">
-              {allScenes.map((scene) => (
+              {allScenes.map((scene) => {
+                const cleanedText = cleanDialogPreview(scene.dialog);
+                const hasSpeakableText = cleanedText.length > 0;
+                
+                return (
                 <div
                   key={scene.id}
                   className="flex items-center justify-between p-2 rounded-md bg-muted/50"
                   data-testid={`voice-status-${scene.id}`}
                 >
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="font-mono text-xs">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <Badge variant="outline" className="font-mono text-xs shrink-0">
                       {scene.sceneNumber}
                     </Badge>
-                    <span className="text-sm truncate max-w-[200px]">
-                      {scene.dialog.slice(0, 50)}
-                      {scene.dialog.length > 50 ? "..." : ""}
+                    <span className={`text-sm truncate ${!hasSpeakableText ? 'text-muted-foreground italic' : ''}`}>
+                      {hasSpeakableText 
+                        ? (cleanedText.slice(0, 50) + (cleanedText.length > 50 ? "..." : ""))
+                        : "(No speakable text)"
+                      }
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {scene.voiceUrl ? (
                       <>
                         <Button
@@ -379,7 +414,7 @@ export function AnimaticPanel({
                       </>
                     ) : generatingVoices.has(scene.id) ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : scene.dialog.trim() ? (
+                    ) : hasSpeakableText ? (
                       <Button
                         variant="ghost"
                         size="icon"
@@ -394,7 +429,8 @@ export function AnimaticPanel({
                     )}
                   </div>
                 </div>
-              ))}
+              );
+              })}
             </div>
           </ScrollArea>
         </CardContent>
