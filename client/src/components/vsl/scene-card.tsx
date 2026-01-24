@@ -54,6 +54,7 @@ export function SceneCard({
         currentPrompt: scene.imagePrompt,
         feedback: aiFeedback,
         characterProfiles: characterProfiles || [],
+        imageUrl: imageUrl,
       });
       const data = await response.json();
       if (data.refinedPrompt) {

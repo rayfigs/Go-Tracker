@@ -172,6 +172,7 @@ export const refinePromptRequestSchema = z.object({
   currentPrompt: z.string(),
   feedback: z.string(),
   characterProfiles: z.array(characterProfileSchema).optional(),
+  imageUrl: z.string().optional(),
 });
 
 export type RefinePromptRequest = z.infer<typeof refinePromptRequestSchema>;
