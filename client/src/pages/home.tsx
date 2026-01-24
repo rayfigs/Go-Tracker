@@ -726,6 +726,7 @@ export default function Home() {
               visualStyle={visualStyle}
               scriptFormat={scriptFormat}
               aspectRatio={aspectRatio}
+              onAspectRatioChange={setAspectRatio}
               onGenerateStoryboard={handleGenerateStoryboard}
               isGenerating={isGeneratingStoryboard}
               streamingText={streamingText}

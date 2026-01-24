@@ -5,8 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SceneCard } from "./scene-card";
-import { Loader2, Layout, Film, RefreshCw, ImageIcon, Pencil, Check, X } from "lucide-react";
+import { Loader2, Layout, Film, RefreshCw, ImageIcon, Pencil, Check, X, Monitor, Smartphone, Square } from "lucide-react";
 import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat, AspectRatio } from "@shared/schema";
 
 type AnyScript = Script | CinematicScript;
@@ -17,6 +18,7 @@ interface StoryboardViewerProps {
   visualStyle: VisualStyle;
   scriptFormat: ScriptFormat;
   aspectRatio: AspectRatio;
+  onAspectRatioChange?: (aspectRatio: AspectRatio) => void;
   onGenerateStoryboard: () => void;
   isGenerating: boolean;
   streamingText: string;
@@ -43,6 +45,7 @@ export function StoryboardViewer({
   visualStyle,
   scriptFormat,
   aspectRatio,
+  onAspectRatioChange,
   onGenerateStoryboard,
   isGenerating,
   streamingText,
@@ -136,20 +139,20 @@ export function StoryboardViewer({
     }
   };
 
-  const handleGenerateAllImages = async () => {
+  const handleGenerateAllImages = async (forceRegenerate: boolean = false) => {
     if (!storyboard) return;
     
     setIsGeneratingAll(true);
     
     try {
-      // Get all scenes that don't have images yet
+      // Get all scenes, optionally filtering to only those without images
       const allScenes = storyboard.flatMap((section) => section.scenes);
-      const scenesWithoutImages = allScenes.filter(
-        (scene) => !scene.imageUrl && !sceneImages.has(scene.id)
-      );
+      const scenesToGenerate = forceRegenerate 
+        ? allScenes 
+        : allScenes.filter((scene) => !scene.imageUrl && !sceneImages.has(scene.id));
       
       // Generate images sequentially to avoid rate limits
-      for (const scene of scenesWithoutImages) {
+      for (const scene of scenesToGenerate) {
         await handleGenerateImage(scene);
       }
     } finally {
@@ -255,11 +258,43 @@ export function StoryboardViewer({
         <>
           {/* Action Buttons */}
           <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-4">
               <span className="text-sm text-muted-foreground">
                 {storyboard.reduce((acc, s) => acc + s.scenes.length, 0)} scenes across{" "}
                 {storyboard.length} sections
               </span>
+              
+              {/* Aspect Ratio Selector */}
+              {onAspectRatioChange && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Format:</span>
+                  <Select value={aspectRatio} onValueChange={(value) => onAspectRatioChange(value as AspectRatio)}>
+                    <SelectTrigger className="w-[140px]" data-testid="select-aspect-ratio-storyboard">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="landscape">
+                        <div className="flex items-center gap-2">
+                          <Monitor className="h-4 w-4" />
+                          <span>16:9</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="portrait">
+                        <div className="flex items-center gap-2">
+                          <Smartphone className="h-4 w-4" />
+                          <span>9:16</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="square">
+                        <div className="flex items-center gap-2">
+                          <Square className="h-4 w-4" />
+                          <span>1:1</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -269,26 +304,46 @@ export function StoryboardViewer({
                 data-testid="button-regenerate-storyboard"
               >
                 <RefreshCw className="mr-2 h-4 w-4" />
-                Regenerate
+                Regenerate Script
               </Button>
               {hasApiKey && (
-                <Button
-                  onClick={handleGenerateAllImages}
-                  disabled={generatingImages.size > 0 || isGeneratingAll}
-                  data-testid="button-generate-all-images"
-                >
-                  {isGeneratingAll ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Generating Images...
-                    </>
-                  ) : (
-                    <>
-                      <ImageIcon className="mr-2 h-4 w-4" />
-                      Generate All Images
-                    </>
-                  )}
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => handleGenerateAllImages(false)}
+                    disabled={generatingImages.size > 0 || isGeneratingAll}
+                    data-testid="button-generate-all-images"
+                  >
+                    {isGeneratingAll ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Generating...
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon className="mr-2 h-4 w-4" />
+                        Generate Missing
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    onClick={() => handleGenerateAllImages(true)}
+                    disabled={generatingImages.size > 0 || isGeneratingAll}
+                    data-testid="button-regenerate-all-images"
+                  >
+                    {isGeneratingAll ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Regenerating...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="mr-2 h-4 w-4" />
+                        Regenerate All Images
+                      </>
+                    )}
+                  </Button>
+                </>
               )}
             </div>
           </div>
