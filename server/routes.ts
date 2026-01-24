@@ -882,6 +882,292 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
     }
   });
 
+  // Generate animatic video from scenes with images and audio
+  app.post("/api/vsl/generate-animatic", async (req: Request, res: Response) => {
+    try {
+      const { scenes, aspectRatio = "landscape" } = req.body;
+
+      if (!scenes || !Array.isArray(scenes) || scenes.length === 0) {
+        return res.status(400).json({ error: "Missing or empty scenes array" });
+      }
+
+      // Validate scenes have required data
+      const validScenes = scenes.filter((scene: { imageUrl?: string; voiceUrl?: string; duration?: number }) => 
+        scene.imageUrl && scene.duration
+      );
+
+      if (validScenes.length === 0) {
+        return res.status(400).json({ error: "No scenes with images found" });
+      }
+
+      const { spawn } = await import("child_process");
+      const fs = await import("fs/promises");
+      const path = await import("path");
+      const os = await import("os");
+
+      // Create temp directory for processing
+      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "animatic-"));
+      const outputPath = path.join(tempDir, "animatic.mp4");
+
+      // Get dimensions based on aspect ratio
+      const dimensions = aspectRatio === "portrait" 
+        ? { width: 1080, height: 1920 }
+        : aspectRatio === "square"
+        ? { width: 1080, height: 1080 }
+        : { width: 1920, height: 1080 };
+
+      try {
+        // Create concat file for images
+        const concatFile = path.join(tempDir, "concat.txt");
+        const imageFiles: string[] = [];
+
+        // Download/save images and create concat file entries
+        let concatContent = "";
+        for (let i = 0; i < validScenes.length; i++) {
+          const scene = validScenes[i];
+          const imageFile = path.join(tempDir, `image_${i}.png`);
+          
+          // Handle base64 or URL images
+          if (scene.imageUrl.startsWith("data:")) {
+            const base64Data = scene.imageUrl.split(",")[1];
+            await fs.writeFile(imageFile, Buffer.from(base64Data, "base64"));
+          } else {
+            const imageResponse = await fetch(scene.imageUrl);
+            const imageBuffer = await imageResponse.arrayBuffer();
+            await fs.writeFile(imageFile, Buffer.from(imageBuffer));
+          }
+          
+          imageFiles.push(imageFile);
+          concatContent += `file '${imageFile}'\nduration ${scene.duration}\n`;
+        }
+        
+        // Add last image again (required for concat demuxer)
+        if (imageFiles.length > 0) {
+          concatContent += `file '${imageFiles[imageFiles.length - 1]}'\n`;
+        }
+        
+        await fs.writeFile(concatFile, concatContent);
+
+        // Process audio for each scene - either voice or silence
+        let hasAudio = false;
+        const audioFile = path.join(tempDir, "combined_audio.aac");
+        const anySceneHasAudio = validScenes.some((s: { voiceUrl?: string }) => s.voiceUrl);
+        
+        if (anySceneHasAudio) {
+          // Process each scene's audio in order, generating silence for scenes without voice
+          const normalizedAudioFiles: string[] = [];
+          
+          for (let i = 0; i < validScenes.length; i++) {
+            const scene = validScenes[i];
+            const normalizedAudioFile = path.join(tempDir, `audio_normalized_${i}.aac`);
+            
+            if (scene.voiceUrl) {
+              // Download the voice audio
+              const rawAudioFile = path.join(tempDir, `audio_raw_${i}.mp3`);
+              if (scene.voiceUrl.startsWith("data:")) {
+                const base64Data = scene.voiceUrl.split(",")[1];
+                await fs.writeFile(rawAudioFile, Buffer.from(base64Data, "base64"));
+              } else {
+                const audioResponse = await fetch(scene.voiceUrl);
+                const audioBuffer = await audioResponse.arrayBuffer();
+                await fs.writeFile(rawAudioFile, Buffer.from(audioBuffer));
+              }
+              
+              // Normalize audio to consistent format (AAC, 44100Hz, stereo)
+              await new Promise<void>((resolve) => {
+                const ffmpeg = spawn("ffmpeg", [
+                  "-y",
+                  "-i", rawAudioFile,
+                  "-c:a", "aac",
+                  "-ar", "44100",
+                  "-ac", "2",
+                  "-b:a", "128k",
+                  normalizedAudioFile,
+                ]);
+                ffmpeg.on("close", () => resolve());
+                ffmpeg.on("error", () => resolve());
+              });
+            } else {
+              // Generate silence for the scene duration
+              await new Promise<void>((resolve) => {
+                const ffmpeg = spawn("ffmpeg", [
+                  "-y",
+                  "-f", "lavfi",
+                  "-i", `anullsrc=r=44100:cl=stereo`,
+                  "-t", String(scene.duration),
+                  "-c:a", "aac",
+                  "-b:a", "128k",
+                  normalizedAudioFile,
+                ]);
+                ffmpeg.on("close", () => resolve());
+                ffmpeg.on("error", () => resolve());
+              });
+            }
+            
+            // Check if the normalized file was created
+            try {
+              await fs.access(normalizedAudioFile);
+              normalizedAudioFiles.push(normalizedAudioFile);
+            } catch {
+              // File doesn't exist, skip
+            }
+          }
+          
+          if (normalizedAudioFiles.length > 0) {
+            // Create concat file for normalized audio
+            const audioConcatFile = path.join(tempDir, "audio_concat.txt");
+            const audioConcatContent = normalizedAudioFiles
+              .map(f => `file '${f}'`)
+              .join("\n");
+            await fs.writeFile(audioConcatFile, audioConcatContent);
+            
+            // Combine all audio files
+            await new Promise<void>((resolve) => {
+              const ffmpeg = spawn("ffmpeg", [
+                "-y",
+                "-f", "concat",
+                "-safe", "0",
+                "-i", audioConcatFile,
+                "-c:a", "copy",
+                audioFile,
+              ]);
+              
+              ffmpeg.on("close", (code) => {
+                if (code === 0) {
+                  hasAudio = true;
+                }
+                resolve();
+              });
+              ffmpeg.on("error", () => resolve());
+            });
+          }
+        }
+
+        // Generate video with FFmpeg
+        const ffmpegArgs = [
+          "-y",
+          "-f", "concat",
+          "-safe", "0",
+          "-i", concatFile,
+        ];
+
+        if (hasAudio) {
+          ffmpegArgs.push("-i", audioFile);
+        }
+
+        ffmpegArgs.push(
+          "-vf", `scale=${dimensions.width}:${dimensions.height}:force_original_aspect_ratio=decrease,pad=${dimensions.width}:${dimensions.height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
+          "-c:v", "libx264",
+          "-preset", "fast",
+          "-crf", "23",
+        );
+
+        if (hasAudio) {
+          ffmpegArgs.push("-c:a", "copy");
+        }
+
+        ffmpegArgs.push(outputPath);
+
+        await new Promise<void>((resolve, reject) => {
+          const ffmpeg = spawn("ffmpeg", ffmpegArgs);
+          
+          let stderr = "";
+          ffmpeg.stderr.on("data", (data) => {
+            stderr += data.toString();
+          });
+
+          ffmpeg.on("close", (code) => {
+            if (code === 0) {
+              resolve();
+            } else {
+              console.error("FFmpeg error:", stderr);
+              reject(new Error(`FFmpeg exited with code ${code}`));
+            }
+          });
+
+          ffmpeg.on("error", (err) => {
+            reject(err);
+          });
+        });
+
+        // Read the generated video and convert to base64
+        const videoBuffer = await fs.readFile(outputPath);
+        const base64Video = videoBuffer.toString("base64");
+        const videoUrl = `data:video/mp4;base64,${base64Video}`;
+
+        // Cleanup temp files
+        await fs.rm(tempDir, { recursive: true, force: true });
+
+        res.json({ videoUrl });
+      } catch (innerError) {
+        // Cleanup on error
+        try {
+          await fs.rm(tempDir, { recursive: true, force: true });
+        } catch {}
+        throw innerError;
+      }
+    } catch (error) {
+      console.error("Error generating animatic:", error);
+      res.status(500).json({ error: "Failed to generate animatic video" });
+    }
+  });
+
+  // Generate voiceover using ElevenLabs
+  app.post("/api/vsl/generate-voice", async (req: Request, res: Response) => {
+    try {
+      const { text, apiKey, voiceId, modelId } = req.body;
+
+      if (!text || !apiKey) {
+        return res.status(400).json({ error: "Missing required fields: text and apiKey" });
+      }
+
+      // Default voice and model if not provided
+      const voice = voiceId || "21m00Tcm4TlvDq8ikWAM"; // Rachel - default ElevenLabs voice
+      const model = modelId || "eleven_multilingual_v2";
+
+      const response = await fetch(
+        `https://api.elevenlabs.io/v1/text-to-speech/${voice}`,
+        {
+          method: "POST",
+          headers: {
+            "Accept": "audio/mpeg",
+            "Content-Type": "application/json",
+            "xi-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            text,
+            model_id: model,
+            voice_settings: {
+              stability: 0.5,
+              similarity_boost: 0.75,
+              style: 0.0,
+              use_speaker_boost: true,
+            },
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("ElevenLabs error:", errorText);
+        return res.status(response.status).json({ 
+          error: `ElevenLabs API error: ${response.statusText}`,
+          details: errorText,
+        });
+      }
+
+      // Convert audio to base64 data URL
+      const audioBuffer = await response.arrayBuffer();
+      const base64Audio = Buffer.from(audioBuffer).toString("base64");
+      const audioUrl = `data:audio/mpeg;base64,${base64Audio}`;
+
+      res.json({ audioUrl });
+    } catch (error) {
+      console.error("Error generating voice:", error);
+      res.status(500).json({ error: "Failed to generate voiceover" });
+    }
+  });
+
   return httpServer;
 }
 

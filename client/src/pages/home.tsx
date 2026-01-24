@@ -6,6 +6,7 @@ import { StoryboardViewer } from "@/components/vsl/storyboard-viewer";
 import { ExportPanel } from "@/components/vsl/export-panel";
 import { ReferenceImages } from "@/components/vsl/reference-images";
 import { TextLayerEditor } from "@/components/vsl/text-layer-editor";
+import { AnimaticPanel } from "@/components/vsl/animatic-panel";
 import type { TextOverlay, ReferenceImage, ImageFraming } from "@shared/schema";
 import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -567,6 +568,25 @@ export default function Home() {
     setStoryboard(updatedStoryboard);
   };
 
+  const handleSceneVoiceGenerated = (sceneId: string, voiceUrl: string) => {
+    setStoryboard((prevStoryboard) => {
+      if (!prevStoryboard) return prevStoryboard;
+      
+      const updatedStoryboard = prevStoryboard.map((section) => ({
+        ...section,
+        scenes: section.scenes.map((scene) =>
+          scene.id === sceneId ? { ...scene, voiceUrl } : scene
+        ),
+      }));
+      
+      if (currentProjectId) {
+        queueStoryboardSave(updatedStoryboard, currentProjectId);
+      }
+      
+      return updatedStoryboard;
+    });
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -727,7 +747,7 @@ export default function Home() {
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-8">
-          <TabsList className="grid w-full max-w-2xl mx-auto grid-cols-4 h-12">
+          <TabsList className="grid w-full max-w-3xl mx-auto grid-cols-6 h-12">
             <TabsTrigger value="input" className="gap-2" data-testid="tab-input">
               <FileText className="h-4 w-4" />
               <span className="hidden sm:inline">Input</span>
@@ -749,6 +769,15 @@ export default function Home() {
             >
               <Layout className="h-4 w-4" />
               <span className="hidden sm:inline">Storyboard</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="animatic" 
+              className="gap-2" 
+              disabled={!storyboard}
+              data-testid="tab-animatic"
+            >
+              <Clapperboard className="h-4 w-4" />
+              <span className="hidden sm:inline">Animatic</span>
             </TabsTrigger>
             <TabsTrigger 
               value="text-layer" 
@@ -824,6 +853,15 @@ export default function Home() {
               onSceneFramingChange={handleSceneFramingChange}
               referenceImages={referenceImages}
               projectId={currentProjectId || undefined}
+            />
+          </TabsContent>
+
+          <TabsContent value="animatic" className="space-y-6">
+            <AnimaticPanel
+              storyboard={storyboard}
+              settings={settings}
+              aspectRatio={aspectRatio}
+              onSceneVoiceGenerated={handleSceneVoiceGenerated}
             />
           </TabsContent>
 
