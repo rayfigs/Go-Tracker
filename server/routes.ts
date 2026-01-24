@@ -476,13 +476,116 @@ Return ONLY this JSON:
         : "";
 
       let sectionNames: string[];
+      let prompt: string;
+      
       if (scriptFormat === "cinematic") {
         sectionNames = ["Stimulation", "Captivation", "Anticipation", "Validation", "Affection + Revelation"];
+        
+        // Calculate precise timing for Hype Jet 8.2 framework
+        // Stimulation: 0-2s (2s), Captivation: 2-6s (4s), Anticipation: 6-70% (variable), 
+        // Validation: 70-83% (variable), Affection + Revelation: 83-100% (variable)
+        const stimulationDuration = 2;
+        const captivationDuration = 4;
+        const anticipationEnd = Math.floor(targetDurationSeconds * 0.7);
+        const anticipationDuration = anticipationEnd - 6;
+        const validationEnd = Math.floor(targetDurationSeconds * 0.83);
+        const validationDuration = validationEnd - anticipationEnd;
+        const affectionDuration = targetDurationSeconds - validationEnd;
+        
+        // Calculate scene counts (5-7 seconds per scene is ideal for engagement)
+        const stimulationScenes = 1; // One powerful pattern interrupt
+        const captivationScenes = 1; // One curiosity-building moment
+        const anticipationScenes = Math.max(4, Math.ceil(anticipationDuration / 6)); // Micro-turns every 5-7 seconds
+        const validationScenes = Math.max(2, Math.ceil(validationDuration / 5));
+        const affectionScenes = Math.max(2, Math.ceil(affectionDuration / 5));
+        
+        prompt = `You are a professional cinematic storyboard artist specializing in HIGH-RETENTION video content using the Hype Jet 8.2 framework. Create an engaging storyboard for a ${visualStyle} style video for "${productName}".
+
+VISUAL STYLE: ${visualStyle}
+STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
+ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
+
+**CRITICAL: HYPE JET 8.2 TIMING STRUCTURE** (Total: ${targetDurationSeconds} seconds)
+
+The Hype Jet 8.2 framework creates maximum viewer retention through rapid-fire emotional beats:
+
+1. **STIMULATION (0-2s)** - ${stimulationDuration}s total, ${stimulationScenes} scene
+   - Pattern interrupt that STOPS the scroll
+   - Unexpected visual or statement that creates instant curiosity
+   - Duration: ${stimulationDuration} seconds
+
+2. **CAPTIVATION (2-6s)** - ${captivationDuration}s total, ${captivationScenes} scene
+   - Establish curiosity + stakes immediately
+   - Make viewer NEED to know what happens next
+   - Duration: ${captivationDuration} seconds
+
+3. **ANTICIPATION (6-${anticipationEnd}s)** - ${anticipationDuration}s total, ${anticipationScenes} scenes
+   **CRITICAL: MICRO-TURNS EVERY 5-7 SECONDS**
+   - Each scene must have a BEAT: a revelation, twist, or emotional shift
+   - Build tension through escalation, misdirection, setbacks, unexpected choices
+   - Dialog should be punchy, direct, and emotionally resonant
+   - Each scene: 5-7 seconds maximum
+   - Scene count: ${anticipationScenes} scenes (one micro-turn per scene)
+
+4. **VALIDATION (${anticipationEnd}-${validationEnd}s)** - ${validationDuration}s total, ${validationScenes} scenes
+   - The payoff/reveal that rewards viewer attention
+   - Show the transformation or solution in action
+   - Duration per scene: ~${Math.round(validationDuration / validationScenes)} seconds
+
+5. **AFFECTION + REVELATION (${validationEnd}-${targetDurationSeconds}s)** - ${affectionDuration}s total, ${affectionScenes} scenes
+   - Emotional imprint that creates lasting connection
+   - Clear call-to-action with emotional resonance
+   - Duration per scene: ~${Math.round(affectionDuration / affectionScenes)} seconds
+
+**DIALOG REQUIREMENTS - BEAT-BY-BEAT ENGAGEMENT**:
+- Every scene MUST have impactful dialog that advances the story
+- Use direct, conversational language that connects emotionally
+- Each line should create tension, reveal something new, or evoke emotion
+- Dialog should be speakable within the scene duration (aim for 10-15 words per 5s scene)
+- Use pattern interrupts: rhetorical questions, surprising statements, relatable moments
+- Build a narrative arc: setup → tension → resolution → action
+
+**SCRIPT CONTENT TO ADAPT**:
+${JSON.stringify(script, null, 2)}
+
+Create scenes that break down the script into rapid, engaging beats. Each scene should include:
+- Shot type (Close-up, Medium shot, Wide shot, Extreme close-up, etc.)
+- Camera movement (Static, Slow push, Rack focus, Tracking, etc.)
+- Dialog (EXACT words to be spoken - punchy, emotional, direct)
+- Visual description (specific, cinematic details)
+- Duration (5-7 seconds for Anticipation, as specified for other sections)
+- Image prompt (detailed ${visualStyle} style prompt)
+
+Return the storyboard in this JSON format:
+{
+  "sections": [
+    {
+      "name": "Section Name",
+      "description": "Section purpose in the narrative arc",
+      "scenes": [
+        {
+          "id": "unique-id",
+          "sectionName": "Section Name",
+          "sceneNumber": 1,
+          "shotType": "Close-up",
+          "cameraMovement": "Slow push in",
+          "dialog": "Punchy, engaging dialog...",
+          "visualDescription": "Cinematic visual description...",
+          "duration": 5,
+          "imagePrompt": "Detailed ${visualStyle} style prompt..."
+        }
+      ]
+    }
+  ]
+}
+
+**TOTAL SCENES REQUIRED**: Stimulation(${stimulationScenes}) + Captivation(${captivationScenes}) + Anticipation(${anticipationScenes}) + Validation(${validationScenes}) + Affection(${affectionScenes}) = ${stimulationScenes + captivationScenes + anticipationScenes + validationScenes + affectionScenes} scenes
+
+Make every scene VIVID, SPECIFIC, and EMOTIONALLY ENGAGING. Return ONLY the JSON object.`;
       } else {
         sectionNames = ["Hook", "Problem Agitation", "Solution Intro", "Mechanism", "Benefits", "Social Proof", "Offer", "Guarantee", "Visualization Close", "Urgency Close"];
-      }
-
-      const prompt = `You are a professional video storyboard artist and ${scriptFormat === "cinematic" ? "cinematic film" : "VSL"} director. Create a detailed storyboard for a ${visualStyle} style video for "${productName}".
+        
+        prompt = `You are a professional video storyboard artist and VSL director. Create a detailed storyboard for a ${visualStyle} style video for "${productName}".
 
 VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
@@ -491,17 +594,12 @@ ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscap
 **CRITICAL TIMING REQUIREMENT**: The total video duration MUST be exactly ${targetDurationSeconds} seconds.
 - All scene durations MUST add up to exactly ${targetDurationSeconds} seconds total
 - Plan your scenes so the combined duration equals this target
-- Typical scenes are 3-8 seconds each
+- Typical scenes are 5-10 seconds each
 
 SCRIPT SECTIONS:
 ${JSON.stringify(script, null, 2)}
 
-Create a storyboard with 2-3 scenes per script section. For cinematic format, follow the 12-panel storyboard sheet approach:
-- Panels 1-2: Disruption/Pattern interrupt
-- Panels 3-4: Curiosity establishment
-- Panels 5-8: Escalation with micro-turns
-- Panels 9-10: Payoff/reveal
-- Panels 11-12: Emotional resolution/future implication
+Create a storyboard with 2-3 scenes per script section.
 
 Each scene should include:
 - Shot type (Close-up, Medium shot, Wide shot, Extreme close-up, Over-the-shoulder, etc.)
@@ -535,6 +633,7 @@ Return the storyboard in this JSON format:
 }
 
 Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI image generation and include the ${visualStyle} style. Return ONLY the JSON object.`;
+      }
 
       const stream = anthropic.messages.stream({
         model: "claude-sonnet-4-5",
