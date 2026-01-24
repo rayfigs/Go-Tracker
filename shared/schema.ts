@@ -169,6 +169,7 @@ export const generateStoryboardRequestSchema = z.object({
   visualStyle: z.enum(visualStyles),
   productName: z.string(),
   scriptFormat: z.enum(scriptFormats).default("vsl"),
+  scriptLength: z.enum(scriptLengths).optional(),
   location: z.string().optional(),
   aspectRatio: z.enum(aspectRatios).default("landscape"),
 });

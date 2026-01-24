@@ -274,7 +274,19 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
   // Generate a single storyboard section
   app.post("/api/vsl/storyboard-section", async (req: Request, res: Response) => {
     try {
-      const { sectionName, sectionContent, visualStyle, productName, scriptFormat, sectionIndex, location, aspectRatio } = req.body;
+      const { sectionName, sectionContent, visualStyle, productName, scriptFormat, scriptLength, sectionIndex, totalSections, location, aspectRatio } = req.body;
+
+      // Calculate timing allocation for this section
+      let targetDurationSeconds: number;
+      if (scriptFormat === "cinematic") {
+        targetDurationSeconds = scriptLength ? parseInt(scriptLength) : 60;
+      } else {
+        targetDurationSeconds = scriptLength ? parseInt(scriptLength) * 60 : 300;
+      }
+      
+      // Estimate section duration (divide total by expected sections, with some buffer)
+      const estimatedSections = totalSections || 5;
+      const sectionDuration = Math.floor(targetDurationSeconds / estimatedSections);
 
       const styleGuidance: Record<string, string> = {
         "talking-head": "Direct to camera shots, intimate close-ups, authentic feel, natural lighting",
@@ -306,12 +318,17 @@ VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
 ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
 
+**CRITICAL TIMING**: This section should be approximately ${sectionDuration} seconds total (the full video is ${targetDurationSeconds} seconds).
+- Keep dialog CONCISE so it can be naturally spoken within each scene's duration
+- Each scene should be 3-6 seconds typically
+- Dialog should be approximately 2-3 words per second of scene duration
+
 Create 2-3 scenes for this section. Each scene should include:
 - Shot type (Close-up, Medium shot, Wide shot, etc.)
 - Camera movement (Static, Pan, Zoom, Dolly, etc.)
-- Dialog excerpt (the spoken words or VO)
+- Dialog excerpt (SHORT, spoken naturally within the scene duration - NOT stage directions)
 - Visual description (what we see on screen - grounded in the real location if provided)
-- Duration in seconds
+- Duration in seconds (scenes should total ~${sectionDuration} seconds for this section)
 - Image generation prompt (detailed prompt for AI image generation - MUST include the aspect ratio framing and location-specific details if provided)
 
 Return ONLY this JSON:
@@ -342,10 +359,55 @@ Return ONLY this JSON:
       
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
+        
+        // Calculate total scene duration from AI response
+        const rawScenes = parsed.scenes || [];
+        const totalRawDuration = rawScenes.reduce((sum: number, s: any) => sum + (s.duration || 5), 0);
+        
+        // Normalize durations to fit within sectionDuration
+        // This guarantees the section matches its allocated time
+        const scaleFactor = sectionDuration > 0 && totalRawDuration > 0 
+          ? sectionDuration / totalRawDuration 
+          : 1;
+        
+        console.log(`Section "${sectionName}": raw ${totalRawDuration}s, target ${sectionDuration}s, scaling by ${scaleFactor.toFixed(2)}`);
+        
+        // First pass: scale durations with minimum constraint
+        const minDuration = 2;
+        const scaledDurations: number[] = rawScenes.map((scene: any) => {
+          const rawDuration = scene.duration || 5;
+          return Math.max(minDuration, Math.round(rawDuration * scaleFactor));
+        });
+        
+        // Reconciliation: iteratively adjust to hit exact target duration
+        let scaledTotal = scaledDurations.reduce((sum: number, d: number) => sum + d, 0);
+        let delta = sectionDuration - scaledTotal;
+        
+        // Distribute delta across scenes (positive = add time, negative = remove time)
+        while (delta !== 0 && scaledDurations.length > 0) {
+          const step = delta > 0 ? 1 : -1;
+          let adjusted = false;
+          
+          for (let i = scaledDurations.length - 1; i >= 0 && delta !== 0; i--) {
+            const newDuration = scaledDurations[i] + step;
+            if (newDuration >= minDuration) {
+              scaledDurations[i] = newDuration;
+              delta -= step;
+              adjusted = true;
+            }
+          }
+          
+          // If we couldn't adjust any scene, break to prevent infinite loop
+          if (!adjusted) break;
+        }
+        
+        const finalTotal = scaledDurations.reduce((sum: number, d: number) => sum + d, 0);
+        console.log(`Section "${sectionName}": final total ${finalTotal}s (target was ${sectionDuration}s, delta remaining: ${delta})`);
+        
         const section: StoryboardSection = {
           name: parsed.name || sectionName,
           description: parsed.description || "",
-          scenes: parsed.scenes.map((scene: any, idx: number) => ({
+          scenes: rawScenes.map((scene: any, idx: number) => ({
             id: randomUUID(),
             sectionName: parsed.name || sectionName,
             sceneNumber: scene.sceneNumber || idx + 1,
@@ -353,7 +415,7 @@ Return ONLY this JSON:
             cameraMovement: scene.cameraMovement || "Static",
             dialog: scene.dialog || "",
             visualDescription: scene.visualDescription || "",
-            duration: scene.duration || 5,
+            duration: scaledDurations[idx],
             imagePrompt: scene.imagePrompt || "",
           })),
         };
@@ -375,11 +437,21 @@ Return ONLY this JSON:
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { script, visualStyle, productName, scriptFormat, location, aspectRatio } = parsed.data;
+      const { script, visualStyle, productName, scriptFormat, scriptLength, location, aspectRatio } = parsed.data;
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
+
+      // Calculate target duration for storyboard
+      let targetDurationSeconds: number;
+      if (scriptFormat === "cinematic") {
+        // Cinematic uses seconds directly
+        targetDurationSeconds = scriptLength ? parseInt(scriptLength) : 60;
+      } else {
+        // VSL uses minutes - convert to seconds
+        targetDurationSeconds = scriptLength ? parseInt(scriptLength) * 60 : 300;
+      }
 
       const styleGuidance: Record<string, string> = {
         "talking-head": "Direct to camera shots, intimate close-ups, authentic feel, natural lighting",
@@ -416,6 +488,11 @@ VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
 ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
 
+**CRITICAL TIMING REQUIREMENT**: The total video duration MUST be exactly ${targetDurationSeconds} seconds.
+- All scene durations MUST add up to exactly ${targetDurationSeconds} seconds total
+- Plan your scenes so the combined duration equals this target
+- Typical scenes are 3-8 seconds each
+
 SCRIPT SECTIONS:
 ${JSON.stringify(script, null, 2)}
 
@@ -429,9 +506,9 @@ Create a storyboard with 2-3 scenes per script section. For cinematic format, fo
 Each scene should include:
 - Shot type (Close-up, Medium shot, Wide shot, Extreme close-up, Over-the-shoulder, etc.)
 - Camera movement (Static, Pan, Zoom, Dolly, Tracking, Crane, Handheld, etc.)
-- Dialog excerpt (the spoken words or VO for this scene)
+- Dialog excerpt (the spoken words or VO for this scene - keep CONCISE so it can be spoken within the scene duration)
 - Visual description (what we see on screen - be specific and cinematic)
-- Duration in seconds
+- Duration in seconds (IMPORTANT: ensure all durations sum to ${targetDurationSeconds} seconds)
 - Image generation prompt (detailed prompt for AI image generation in ${visualStyle} style)
 
 Return the storyboard in this JSON format:
@@ -900,6 +977,14 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         return res.status(400).json({ error: "No scenes with images found" });
       }
 
+      // Log timing information for debugging
+      const totalDuration = validScenes.reduce((sum: number, s: { duration?: number }) => sum + (s.duration || 0), 0);
+      const scenesWithVoice = validScenes.filter((s: { voiceUrl?: string }) => s.voiceUrl).length;
+      console.log(`Animatic generation: ${validScenes.length} scenes, ${totalDuration}s total, ${scenesWithVoice} with voice`);
+      validScenes.forEach((s: { duration?: number; voiceUrl?: string }, i: number) => {
+        console.log(`  Scene ${i + 1}: ${s.duration}s, voice: ${!!s.voiceUrl}`);
+      });
+
       const { spawn } = await import("child_process");
       const fs = await import("fs/promises");
       const path = await import("path");
@@ -973,15 +1058,21 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
                 await fs.writeFile(rawAudioFile, Buffer.from(audioBuffer));
               }
               
-              // Normalize audio to consistent format (AAC, 44100Hz, stereo)
+              // Normalize audio and PAD to match scene duration
+              // This ensures voice audio fills the entire scene with trailing silence
+              const sceneDuration = scene.duration || 5;
+              console.log(`Scene ${i}: padding audio to ${sceneDuration}s`);
+              
               await new Promise<void>((resolve) => {
                 const ffmpeg = spawn("ffmpeg", [
                   "-y",
                   "-i", rawAudioFile,
+                  "-af", `aresample=44100,apad=whole_dur=${sceneDuration}`,
                   "-c:a", "aac",
                   "-ar", "44100",
                   "-ac", "2",
                   "-b:a", "128k",
+                  "-t", String(sceneDuration),
                   normalizedAudioFile,
                 ]);
                 ffmpeg.on("close", () => resolve());
