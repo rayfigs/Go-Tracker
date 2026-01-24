@@ -960,6 +960,38 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
   });
 
   // Generate animatic video from scenes with images and audio
+  // Helper function to run FFmpeg with timeout
+  async function runFFmpegWithTimeout(
+    args: string[],
+    timeoutMs: number = 60000
+  ): Promise<{ success: boolean; stderr: string }> {
+    const { spawn } = await import("child_process");
+    
+    return new Promise((resolve) => {
+      const ffmpeg = spawn("ffmpeg", args);
+      let stderr = "";
+      
+      const timeout = setTimeout(() => {
+        ffmpeg.kill("SIGKILL");
+        resolve({ success: false, stderr: "FFmpeg operation timed out" });
+      }, timeoutMs);
+      
+      ffmpeg.stderr.on("data", (data) => {
+        stderr += data.toString();
+      });
+      
+      ffmpeg.on("close", (code) => {
+        clearTimeout(timeout);
+        resolve({ success: code === 0, stderr });
+      });
+      
+      ffmpeg.on("error", (err) => {
+        clearTimeout(timeout);
+        resolve({ success: false, stderr: err.message });
+      });
+    });
+  }
+
   app.post("/api/vsl/generate-animatic", async (req: Request, res: Response) => {
     try {
       const { scenes, aspectRatio = "landscape" } = req.body;
@@ -977,6 +1009,37 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         return res.status(400).json({ error: "No scenes with images found" });
       }
 
+      // Set up SSE for progress updates
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+      
+      const sendProgress = (step: string, current: number, total: number, detail?: string) => {
+        try {
+          const data = JSON.stringify({ type: "progress", step, current, total, detail });
+          res.write(`data: ${data}\n\n`);
+        } catch {}
+      };
+      
+      const sendError = (error: string) => {
+        try {
+          const data = JSON.stringify({ type: "error", error });
+          res.write(`data: ${data}\n\n`);
+          res.end();
+        } catch {}
+      };
+      
+      const sendComplete = (videoUrl: string) => {
+        try {
+          // For large video URLs, send in smaller chunks to avoid SSE payload issues
+          const data = JSON.stringify({ type: "complete", videoUrl });
+          res.write(`data: ${data}\n\n`);
+          res.end();
+        } catch {}
+      };
+
       // Log timing information for debugging
       const totalDuration = validScenes.reduce((sum: number, s: { duration?: number }) => sum + (s.duration || 0), 0);
       const scenesWithVoice = validScenes.filter((s: { voiceUrl?: string }) => s.voiceUrl).length;
@@ -984,6 +1047,8 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
       validScenes.forEach((s: { duration?: number; voiceUrl?: string }, i: number) => {
         console.log(`  Scene ${i + 1}: ${s.duration}s, voice: ${!!s.voiceUrl}`);
       });
+      
+      sendProgress("Preparing", 0, validScenes.length, "Initializing...");
 
       const { spawn } = await import("child_process");
       const fs = await import("fs/promises");
@@ -1011,6 +1076,8 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         for (let i = 0; i < validScenes.length; i++) {
           const scene = validScenes[i];
           const imageFile = path.join(tempDir, `image_${i}.png`);
+          
+          sendProgress("Downloading images", i + 1, validScenes.length, `Image ${i + 1} of ${validScenes.length}`);
           
           // Handle base64 or URL images
           if (scene.imageUrl.startsWith("data:")) {
@@ -1046,6 +1113,8 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
             const scene = validScenes[i];
             const normalizedAudioFile = path.join(tempDir, `audio_normalized_${i}.aac`);
             
+            sendProgress("Processing audio", i + 1, validScenes.length, `Audio ${i + 1} of ${validScenes.length}`);
+            
             if (scene.voiceUrl) {
               // Download the voice audio
               const rawAudioFile = path.join(tempDir, `audio_raw_${i}.mp3`);
@@ -1058,41 +1127,40 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
                 await fs.writeFile(rawAudioFile, Buffer.from(audioBuffer));
               }
               
-              // Normalize audio and PAD to match scene duration
-              // This ensures voice audio fills the entire scene with trailing silence
+              // Normalize audio and PAD to match scene duration (30s timeout per scene)
               const sceneDuration = scene.duration || 5;
               console.log(`Scene ${i}: padding audio to ${sceneDuration}s`);
               
-              await new Promise<void>((resolve) => {
-                const ffmpeg = spawn("ffmpeg", [
-                  "-y",
-                  "-i", rawAudioFile,
-                  "-af", `aresample=44100,apad=whole_dur=${sceneDuration}`,
-                  "-c:a", "aac",
-                  "-ar", "44100",
-                  "-ac", "2",
-                  "-b:a", "128k",
-                  "-t", String(sceneDuration),
-                  normalizedAudioFile,
-                ]);
-                ffmpeg.on("close", () => resolve());
-                ffmpeg.on("error", () => resolve());
-              });
+              const result = await runFFmpegWithTimeout([
+                "-y",
+                "-i", rawAudioFile,
+                "-af", `aresample=44100,apad=whole_dur=${sceneDuration}`,
+                "-c:a", "aac",
+                "-ar", "44100",
+                "-ac", "2",
+                "-b:a", "128k",
+                "-t", String(sceneDuration),
+                normalizedAudioFile,
+              ], 30000);
+              
+              if (!result.success) {
+                console.error(`Audio padding failed for scene ${i}: ${result.stderr}`);
+              }
             } else {
-              // Generate silence for the scene duration
-              await new Promise<void>((resolve) => {
-                const ffmpeg = spawn("ffmpeg", [
-                  "-y",
-                  "-f", "lavfi",
-                  "-i", `anullsrc=r=44100:cl=stereo`,
-                  "-t", String(scene.duration),
-                  "-c:a", "aac",
-                  "-b:a", "128k",
-                  normalizedAudioFile,
-                ]);
-                ffmpeg.on("close", () => resolve());
-                ffmpeg.on("error", () => resolve());
-              });
+              // Generate silence for the scene duration (15s timeout)
+              const result = await runFFmpegWithTimeout([
+                "-y",
+                "-f", "lavfi",
+                "-i", `anullsrc=r=44100:cl=stereo`,
+                "-t", String(scene.duration),
+                "-c:a", "aac",
+                "-b:a", "128k",
+                normalizedAudioFile,
+              ], 15000);
+              
+              if (!result.success) {
+                console.error(`Silence generation failed for scene ${i}: ${result.stderr}`);
+              }
             }
             
             // Check if the normalized file was created
@@ -1105,6 +1173,8 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
           }
           
           if (normalizedAudioFiles.length > 0) {
+            sendProgress("Combining audio", 0, 1, "Merging audio tracks...");
+            
             // Create concat file for normalized audio
             const audioConcatFile = path.join(tempDir, "audio_concat.txt");
             const audioConcatContent = normalizedAudioFiles
@@ -1112,25 +1182,21 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
               .join("\n");
             await fs.writeFile(audioConcatFile, audioConcatContent);
             
-            // Combine all audio files
-            await new Promise<void>((resolve) => {
-              const ffmpeg = spawn("ffmpeg", [
-                "-y",
-                "-f", "concat",
-                "-safe", "0",
-                "-i", audioConcatFile,
-                "-c:a", "copy",
-                audioFile,
-              ]);
-              
-              ffmpeg.on("close", (code) => {
-                if (code === 0) {
-                  hasAudio = true;
-                }
-                resolve();
-              });
-              ffmpeg.on("error", () => resolve());
-            });
+            // Combine all audio files (60s timeout)
+            const concatResult = await runFFmpegWithTimeout([
+              "-y",
+              "-f", "concat",
+              "-safe", "0",
+              "-i", audioConcatFile,
+              "-c:a", "copy",
+              audioFile,
+            ], 60000);
+            
+            if (concatResult.success) {
+              hasAudio = true;
+            } else {
+              console.error(`Audio concatenation failed: ${concatResult.stderr}`);
+            }
           }
         }
 
@@ -1159,28 +1225,20 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
 
         ffmpegArgs.push(outputPath);
 
-        await new Promise<void>((resolve, reject) => {
-          const ffmpeg = spawn("ffmpeg", ffmpegArgs);
-          
-          let stderr = "";
-          ffmpeg.stderr.on("data", (data) => {
-            stderr += data.toString();
-          });
+        sendProgress("Rendering video", 0, 1, "Encoding video (this may take a minute)...");
+        
+        // Video encoding with 3 minute timeout (longer for complex videos)
+        const videoResult = await runFFmpegWithTimeout(ffmpegArgs, 180000);
+        
+        if (!videoResult.success) {
+          console.error("FFmpeg video error:", videoResult.stderr);
+          sendError(`Video encoding failed: ${videoResult.stderr.slice(0, 200)}`);
+          await fs.rm(tempDir, { recursive: true, force: true });
+          return;
+        }
 
-          ffmpeg.on("close", (code) => {
-            if (code === 0) {
-              resolve();
-            } else {
-              console.error("FFmpeg error:", stderr);
-              reject(new Error(`FFmpeg exited with code ${code}`));
-            }
-          });
-
-          ffmpeg.on("error", (err) => {
-            reject(err);
-          });
-        });
-
+        sendProgress("Finalizing", 0, 1, "Preparing video for download...");
+        
         // Read the generated video and convert to base64
         const videoBuffer = await fs.readFile(outputPath);
         const base64Video = videoBuffer.toString("base64");
@@ -1189,17 +1247,24 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         // Cleanup temp files
         await fs.rm(tempDir, { recursive: true, force: true });
 
-        res.json({ videoUrl });
+        sendComplete(videoUrl);
       } catch (innerError) {
         // Cleanup on error
         try {
+          const fs = await import("fs/promises");
           await fs.rm(tempDir, { recursive: true, force: true });
         } catch {}
-        throw innerError;
+        sendError(`Video generation failed: ${innerError instanceof Error ? innerError.message : "Unknown error"}`);
       }
     } catch (error) {
       console.error("Error generating animatic:", error);
-      res.status(500).json({ error: "Failed to generate animatic video" });
+      // Check if headers are already sent (SSE mode)
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to generate animatic video" });
+      } else {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to generate animatic video" })}\n\n`);
+        res.end();
+      }
     }
   });
 

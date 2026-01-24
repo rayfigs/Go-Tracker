@@ -106,6 +106,8 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added real-time progress updates for animatic video generation using Server-Sent Events (January 2026)
+- Added timeout handling for FFmpeg operations to prevent indefinite hangs (January 2026)
 - Fixed animatic timing synchronization - scene durations now scale and reconcile to match target script length exactly (January 2026)
 - Added audio padding - voice audio is padded with silence using FFmpeg apad filter to match scene durations (January 2026)
 - Added animatic video export with FFmpeg - combines storyboard images and voiceovers into MP4 video (January 2026)
