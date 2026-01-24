@@ -599,7 +599,7 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { currentPrompt, feedback, characterProfiles, imageUrl } = parsed.data;
+      const { currentPrompt, feedback, characterProfiles, imageUrl, aspectRatio } = parsed.data;
 
       let characterContext = "";
       if (characterProfiles && characterProfiles.length > 0) {
@@ -607,6 +607,16 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
           `- ${c.name}${c.role ? ` (${c.role})` : ''}: ${c.description}${c.age ? `, age ${c.age}` : ''}`
         ).join('\n')}`;
       }
+
+      const aspectRatioGuidance: Record<string, string> = {
+        "landscape": "16:9 horizontal/landscape composition - use wide shots, emphasize horizontal space, position subjects left-to-right",
+        "portrait": "9:16 vertical/portrait composition - use close-ups and vertical framing, emphasize vertical space, position subjects top-to-bottom, tall narrow frame ideal for mobile viewing",
+        "square": "1:1 square composition - use centered subjects, balanced framing, symmetrical layouts",
+      };
+      
+      const currentAspectRatio = aspectRatio || "landscape";
+      const aspectContext = `\n\nCRITICAL ASPECT RATIO REQUIREMENT: ${aspectRatioGuidance[currentAspectRatio]}
+The prompt MUST be written specifically for ${currentAspectRatio} (${currentAspectRatio === 'portrait' ? '9:16 vertical' : currentAspectRatio === 'square' ? '1:1 square' : '16:9 horizontal'}) framing. Do NOT use horizontal/wide shot terminology for portrait format. For portrait, use vertical close-ups, top-to-bottom compositions, and subjects that work in a tall narrow frame.`;
 
       // Fetch image as base64 if URL provided
       let imageData: { base64: string; mediaType: string } | null = null;
@@ -622,7 +632,7 @@ Current image prompt:
 
 User feedback:
 "${feedback}"
-${characterContext}
+${characterContext}${aspectContext}
 
 Instructions:
 1. ${hasImage ? 'Look at the provided image carefully and understand what was generated from the current prompt' : 'Analyze the current prompt'}
@@ -630,7 +640,8 @@ Instructions:
 3. ${hasImage ? 'Based on what you see in the image and the user feedback, modify the prompt to address their concerns' : 'Modify the prompt accordingly while preserving the overall cinematic quality'}
 4. If character profiles are provided, incorporate their descriptions exactly for consistency
 5. Keep the prompt detailed and suitable for AI image generation
-6. Maintain the same style and format as the original prompt
+6. IMPORTANT: Ensure all framing, shot type, and composition terminology is appropriate for the ${currentAspectRatio} aspect ratio
+7. Maintain the same style and format as the original prompt
 
 Return ONLY the refined prompt text, nothing else. No explanations, no quotes, just the new prompt.`;
 
