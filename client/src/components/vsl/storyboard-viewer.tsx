@@ -68,12 +68,15 @@ export function StoryboardViewer({
   const isVSL = scriptFormat === "vsl";
 
   // Get the effective image URL for a scene based on current aspect ratio
+  // Each aspect ratio is independent - no fallback to other aspect ratios
   const getEffectiveImageUrl = useCallback((scene: Scene): string | undefined => {
-    const overrides = scene.imageUrlOverrides;
-    if (overrides && overrides[aspectRatio]) {
-      return overrides[aspectRatio];
+    // Landscape uses the base imageUrl
+    if (aspectRatio === "landscape") {
+      return scene.imageUrl;
     }
-    return scene.imageUrl;
+    // Portrait and square use their specific overrides only
+    const overrides = scene.imageUrlOverrides;
+    return overrides?.[aspectRatio];
   }, [aspectRatio]);
 
   // Load existing images from storyboard when it changes or aspect ratio changes
