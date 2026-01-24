@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Project, type InsertProject, projects } from "@shared/schema";
+import { type User, type InsertUser, type Project, type InsertProject, projects, type ReferenceImage, type InsertReferenceImage, referenceImages } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -14,6 +14,11 @@ export interface IStorage {
   createProject(project: InsertProject): Promise<Project>;
   updateProject(id: string, project: Partial<InsertProject>): Promise<Project | undefined>;
   deleteProject(id: string): Promise<boolean>;
+  
+  // Reference image methods
+  getReferenceImages(projectId: string): Promise<ReferenceImage[]>;
+  createReferenceImage(image: InsertReferenceImage): Promise<ReferenceImage>;
+  deleteReferenceImage(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -55,6 +60,20 @@ export class DatabaseStorage implements IStorage {
 
   async deleteProject(id: string): Promise<boolean> {
     const result = await db.delete(projects).where(eq(projects.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getReferenceImages(projectId: string): Promise<ReferenceImage[]> {
+    return await db.select().from(referenceImages).where(eq(referenceImages.projectId, projectId));
+  }
+
+  async createReferenceImage(image: InsertReferenceImage): Promise<ReferenceImage> {
+    const result = await db.insert(referenceImages).values(image).returning();
+    return result[0];
+  }
+
+  async deleteReferenceImage(id: string): Promise<boolean> {
+    const result = await db.delete(referenceImages).where(eq(referenceImages.id, id)).returning();
     return result.length > 0;
   }
 }

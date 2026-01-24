@@ -5,6 +5,7 @@ import { generateElementsRequestSchema, generateScriptRequestSchema, generateSto
 import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, Scene } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 const anthropic = new Anthropic({
   apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
@@ -15,6 +16,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
 
   // Generate VSL/Cinematic Elements from description
   app.post("/api/vsl/elements", async (req: Request, res: Response) => {
@@ -622,6 +626,50 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
     } catch (error) {
       console.error("Error deleting project:", error);
       res.status(500).json({ error: "Failed to delete project" });
+    }
+  });
+
+  // Reference Images API
+  app.get("/api/projects/:projectId/reference-images", async (req: Request, res: Response) => {
+    try {
+      const images = await storage.getReferenceImages(req.params.projectId);
+      res.json(images);
+    } catch (error) {
+      console.error("Error fetching reference images:", error);
+      res.status(500).json({ error: "Failed to fetch reference images" });
+    }
+  });
+
+  app.post("/api/projects/:projectId/reference-images", async (req: Request, res: Response) => {
+    try {
+      const { objectPath, filename, contentType, category } = req.body;
+      if (!objectPath || !filename) {
+        return res.status(400).json({ error: "Missing required fields: objectPath and filename" });
+      }
+      const image = await storage.createReferenceImage({
+        projectId: req.params.projectId,
+        objectPath,
+        filename,
+        contentType,
+        category: category || "location",
+      });
+      res.status(201).json(image);
+    } catch (error) {
+      console.error("Error creating reference image:", error);
+      res.status(500).json({ error: "Failed to create reference image" });
+    }
+  });
+
+  app.delete("/api/reference-images/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteReferenceImage(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting reference image:", error);
+      res.status(500).json({ error: "Failed to delete reference image" });
     }
   });
 

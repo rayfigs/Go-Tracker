@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2 } from "lucide-react";
 import type { Scene } from "@shared/schema";
 
 interface SceneCardProps {
@@ -10,6 +12,7 @@ interface SceneCardProps {
   isGeneratingImage: boolean;
   onGenerateImage: () => void;
   hasApiKey: boolean;
+  onPromptEdit?: (newPrompt: string) => void;
 }
 
 export function SceneCard({
@@ -18,7 +21,22 @@ export function SceneCard({
   isGeneratingImage,
   onGenerateImage,
   hasApiKey,
+  onPromptEdit,
 }: SceneCardProps) {
+  const [isEditingPrompt, setIsEditingPrompt] = useState(false);
+  const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
+
+  const handleSavePrompt = () => {
+    if (onPromptEdit && editedPrompt !== scene.imagePrompt) {
+      onPromptEdit(editedPrompt);
+    }
+    setIsEditingPrompt(false);
+  };
+
+  const handleCancelEdit = () => {
+    setEditedPrompt(scene.imagePrompt);
+    setIsEditingPrompt(false);
+  };
   return (
     <Card className="overflow-visible hover-elevate">
       <CardHeader className="pb-3">
@@ -70,6 +88,61 @@ export function SceneCard({
                 </span>
               )}
             </div>
+          )}
+        </div>
+
+        {/* Image Prompt Section */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+              <Wand2 className="h-3 w-3" />
+              Image Prompt
+            </span>
+            {onPromptEdit && !isEditingPrompt && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2"
+                onClick={() => setIsEditingPrompt(true)}
+                data-testid={`button-edit-prompt-${scene.id}`}
+              >
+                <Pencil className="h-3 w-3" />
+              </Button>
+            )}
+          </div>
+          {isEditingPrompt ? (
+            <div className="space-y-2">
+              <Textarea
+                value={editedPrompt}
+                onChange={(e) => setEditedPrompt(e.target.value)}
+                className="text-xs min-h-[80px]"
+                data-testid={`textarea-prompt-${scene.id}`}
+              />
+              <div className="flex justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2"
+                  onClick={handleCancelEdit}
+                  data-testid={`button-cancel-prompt-${scene.id}`}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-6 px-2"
+                  onClick={handleSavePrompt}
+                  data-testid={`button-save-prompt-${scene.id}`}
+                >
+                  <Check className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground line-clamp-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => onPromptEdit && setIsEditingPrompt(true)}>
+              {scene.imagePrompt}
+            </p>
           )}
         </div>
 

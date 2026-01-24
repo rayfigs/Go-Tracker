@@ -37,6 +37,18 @@ export const cinematicElementsSchema = z.object({
 
 export type CinematicElements = z.infer<typeof cinematicElementsSchema>;
 
+// Text overlay for post-production
+export const textOverlaySchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  position: z.enum(["top", "center", "bottom", "lower-third"]).default("lower-third"),
+  style: z.enum(["subtitle", "title", "caption", "headline"]).default("subtitle"),
+  startTime: z.number().optional(),
+  endTime: z.number().optional(),
+});
+
+export type TextOverlay = z.infer<typeof textOverlaySchema>;
+
 // Scene in a storyboard
 export const sceneSchema = z.object({
   id: z.string(),
@@ -49,6 +61,7 @@ export const sceneSchema = z.object({
   duration: z.number(),
   imagePrompt: z.string(),
   imageUrl: z.string().optional(),
+  textOverlays: z.array(textOverlaySchema).optional(),
 });
 
 export type Scene = z.infer<typeof sceneSchema>;
@@ -177,6 +190,25 @@ export const insertProjectSchema = createInsertSchema(projects).omit({
 
 export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Project = typeof projects.$inferSelect;
+
+// Reference images for projects (location photos, inspiration, etc.)
+export const referenceImages = pgTable("reference_images", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  objectPath: text("object_path").notNull(),
+  filename: text("filename").notNull(),
+  contentType: text("content_type"),
+  category: text("category").default("location"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertReferenceImageSchema = createInsertSchema(referenceImages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertReferenceImage = z.infer<typeof insertReferenceImageSchema>;
+export type ReferenceImage = typeof referenceImages.$inferSelect;
 
 // Legacy user schema (keep for compatibility with template)
 export const users = pgTable("users", {

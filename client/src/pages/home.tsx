@@ -4,6 +4,9 @@ import { BusinessInfoForm } from "@/components/vsl/business-info-form";
 import { ScriptViewer } from "@/components/vsl/script-viewer";
 import { StoryboardViewer } from "@/components/vsl/storyboard-viewer";
 import { ExportPanel } from "@/components/vsl/export-panel";
+import { ReferenceImages } from "@/components/vsl/reference-images";
+import { TextLayerEditor } from "@/components/vsl/text-layer-editor";
+import type { TextOverlay } from "@shared/schema";
 import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -13,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Save, FolderOpen, Trash2, Plus, Clock } from "lucide-react";
+import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Save, FolderOpen, Trash2, Plus, Clock, Type } from "lucide-react";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -436,6 +439,46 @@ export default function Home() {
   const isVSL = scriptFormat === "vsl";
   const hasUnsavedChanges = productName || businessDescription || elements || script || storyboard;
 
+  // Handler for when an image is generated for a scene
+  const handleSceneImageGenerated = (sceneId: string, imageUrl: string) => {
+    if (!storyboard) return;
+    
+    // Update the storyboard state with the new image URL
+    const updatedStoryboard = storyboard.map((section) => ({
+      ...section,
+      scenes: section.scenes.map((scene) =>
+        scene.id === sceneId ? { ...scene, imageUrl } : scene
+      ),
+    }));
+    setStoryboard(updatedStoryboard);
+  };
+
+  // Handler for when a scene prompt is edited
+  const handleScenePromptEdit = (sceneId: string, newPrompt: string) => {
+    if (!storyboard) return;
+    
+    const updatedStoryboard = storyboard.map((section) => ({
+      ...section,
+      scenes: section.scenes.map((scene) =>
+        scene.id === sceneId ? { ...scene, imagePrompt: newPrompt } : scene
+      ),
+    }));
+    setStoryboard(updatedStoryboard);
+  };
+
+  // Handler for updating text overlays on a scene
+  const handleSceneTextOverlaysUpdate = (sceneId: string, textOverlays: TextOverlay[]) => {
+    if (!storyboard) return;
+    
+    const updatedStoryboard = storyboard.map((section) => ({
+      ...section,
+      scenes: section.scenes.map((scene) =>
+        scene.id === sceneId ? { ...scene, textOverlays } : scene
+      ),
+    }));
+    setStoryboard(updatedStoryboard);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -620,6 +663,15 @@ export default function Home() {
               <span className="hidden sm:inline">Storyboard</span>
             </TabsTrigger>
             <TabsTrigger 
+              value="text-layer" 
+              className="gap-2" 
+              disabled={!storyboard}
+              data-testid="tab-text-layer"
+            >
+              <Type className="h-4 w-4" />
+              <span className="hidden sm:inline">Text</span>
+            </TabsTrigger>
+            <TabsTrigger 
               value="export" 
               className="gap-2" 
               disabled={!storyboard}
@@ -650,6 +702,9 @@ export default function Home() {
               isGenerating={isGeneratingElements}
               streamingText={streamingText}
             />
+            
+            {/* Reference Images - show when project is saved */}
+            <ReferenceImages projectId={currentProjectId} />
           </TabsContent>
 
           <TabsContent value="script" className="space-y-6">
@@ -674,6 +729,15 @@ export default function Home() {
               isGenerating={isGeneratingStoryboard}
               streamingText={streamingText}
               settings={settings}
+              onSceneImageGenerated={handleSceneImageGenerated}
+              onScenePromptEdit={handleScenePromptEdit}
+            />
+          </TabsContent>
+
+          <TabsContent value="text-layer" className="space-y-6">
+            <TextLayerEditor
+              storyboard={storyboard}
+              onUpdateScene={handleSceneTextOverlaysUpdate}
             />
           </TabsContent>
 
