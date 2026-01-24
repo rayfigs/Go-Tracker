@@ -946,7 +946,9 @@ async function generateImageWithFal(prompt: string, apiKey: string, aspectRatio:
   });
 
   if (!response.ok) {
-    throw new Error(`fal.ai API error: ${response.status}`);
+    const errorText = await response.text();
+    console.error("fal.ai error details:", errorText);
+    throw new Error(`fal.ai API error: ${response.status} - ${errorText}`);
   }
 
   const data = await response.json();
