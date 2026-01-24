@@ -220,7 +220,8 @@ export const referenceImages = pgTable("reference_images", {
   objectPath: text("object_path").notNull(),
   filename: text("filename").notNull(),
   contentType: text("content_type"),
-  category: text("category").default("location"),
+  category: text("category").default("global"), // "global" applies to all scenes, "scene" is linked to specific scenes
+  linkedSceneIds: text("linked_scene_ids").array().default([]), // Scene IDs this reference is linked to
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

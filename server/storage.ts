@@ -18,6 +18,9 @@ export interface IStorage {
   // Reference image methods
   getReferenceImages(projectId: string): Promise<ReferenceImage[]>;
   createReferenceImage(image: InsertReferenceImage): Promise<ReferenceImage>;
+  updateReferenceImage(id: string, data: { category?: string; linkedSceneIds?: string[] }): Promise<ReferenceImage | undefined>;
+  linkReferenceToScene(imageId: string, sceneId: string): Promise<ReferenceImage | undefined>;
+  unlinkReferenceFromScene(imageId: string, sceneId: string): Promise<ReferenceImage | undefined>;
   deleteReferenceImage(id: string): Promise<boolean>;
 }
 
@@ -69,6 +72,52 @@ export class DatabaseStorage implements IStorage {
 
   async createReferenceImage(image: InsertReferenceImage): Promise<ReferenceImage> {
     const result = await db.insert(referenceImages).values(image).returning();
+    return result[0];
+  }
+
+  async updateReferenceImage(id: string, data: { category?: string; linkedSceneIds?: string[] }): Promise<ReferenceImage | undefined> {
+    const result = await db
+      .update(referenceImages)
+      .set(data)
+      .where(eq(referenceImages.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async linkReferenceToScene(imageId: string, sceneId: string): Promise<ReferenceImage | undefined> {
+    // Get current image
+    const images = await db.select().from(referenceImages).where(eq(referenceImages.id, imageId));
+    if (images.length === 0) return undefined;
+    
+    const image = images[0];
+    const currentIds = image.linkedSceneIds || [];
+    
+    // Add scene ID if not already linked
+    if (!currentIds.includes(sceneId)) {
+      const result = await db
+        .update(referenceImages)
+        .set({ linkedSceneIds: [...currentIds, sceneId] })
+        .where(eq(referenceImages.id, imageId))
+        .returning();
+      return result[0];
+    }
+    return image;
+  }
+
+  async unlinkReferenceFromScene(imageId: string, sceneId: string): Promise<ReferenceImage | undefined> {
+    // Get current image
+    const images = await db.select().from(referenceImages).where(eq(referenceImages.id, imageId));
+    if (images.length === 0) return undefined;
+    
+    const image = images[0];
+    const currentIds = image.linkedSceneIds || [];
+    
+    // Remove scene ID
+    const result = await db
+      .update(referenceImages)
+      .set({ linkedSceneIds: currentIds.filter((id: string) => id !== sceneId) })
+      .where(eq(referenceImages.id, imageId))
+      .returning();
     return result[0];
   }
 

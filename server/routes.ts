@@ -751,7 +751,7 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
 
   app.post("/api/projects/:projectId/reference-images", async (req: Request, res: Response) => {
     try {
-      const { objectPath, filename, contentType, category } = req.body;
+      const { objectPath, filename, contentType, category, linkedSceneIds } = req.body;
       if (!objectPath || !filename) {
         return res.status(400).json({ error: "Missing required fields: objectPath and filename" });
       }
@@ -760,12 +760,59 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         objectPath,
         filename,
         contentType,
-        category: category || "location",
+        category: category || "global",
+        linkedSceneIds: linkedSceneIds || [],
       });
       res.status(201).json(image);
     } catch (error) {
       console.error("Error creating reference image:", error);
       res.status(500).json({ error: "Failed to create reference image" });
+    }
+  });
+
+  // Update reference image (for linking/unlinking scenes)
+  app.patch("/api/reference-images/:id", async (req: Request, res: Response) => {
+    try {
+      const { category, linkedSceneIds } = req.body;
+      const image = await storage.updateReferenceImage(req.params.id as string, {
+        category,
+        linkedSceneIds,
+      });
+      if (!image) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.json(image);
+    } catch (error) {
+      console.error("Error updating reference image:", error);
+      res.status(500).json({ error: "Failed to update reference image" });
+    }
+  });
+
+  // Link a reference image to a scene
+  app.post("/api/reference-images/:id/link-scene/:sceneId", async (req: Request, res: Response) => {
+    try {
+      const image = await storage.linkReferenceToScene(req.params.id as string, req.params.sceneId as string);
+      if (!image) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.json(image);
+    } catch (error) {
+      console.error("Error linking reference to scene:", error);
+      res.status(500).json({ error: "Failed to link reference to scene" });
+    }
+  });
+
+  // Unlink a reference image from a scene
+  app.delete("/api/reference-images/:id/link-scene/:sceneId", async (req: Request, res: Response) => {
+    try {
+      const image = await storage.unlinkReferenceFromScene(req.params.id as string, req.params.sceneId as string);
+      if (!image) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.json(image);
+    } catch (error) {
+      console.error("Error unlinking reference from scene:", error);
+      res.status(500).json({ error: "Failed to unlink reference from scene" });
     }
   });
 
