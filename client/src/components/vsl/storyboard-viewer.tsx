@@ -24,7 +24,7 @@ interface StoryboardViewerProps {
   streamingText: string;
   settings: Settings;
   onSceneImageGenerated?: (sceneId: string, imageUrl: string) => void;
-  onScenePromptEdit?: (sceneId: string, newPrompt: string) => void;
+  onScenePromptEdit?: (sceneId: string, newPrompt: string, isOverride?: boolean, aspectRatio?: AspectRatio) => void;
   onSceneFramingChange?: (sceneId: string, framing: import("@shared/schema").ImageFraming) => void;
   referenceImages?: import("@shared/schema").ReferenceImage[];
   projectId?: string;
@@ -98,6 +98,15 @@ export function StoryboardViewer({
     );
   }
 
+  // Get the effective prompt for a scene based on current aspect ratio
+  const getEffectivePrompt = useCallback((scene: Scene): string => {
+    const overrides = scene.imagePromptOverrides;
+    if (overrides && overrides[aspectRatio]) {
+      return overrides[aspectRatio]!;
+    }
+    return scene.imagePrompt;
+  }, [aspectRatio]);
+
   const handleGenerateImage = async (scene: Scene): Promise<string | null> => {
     const apiKey = getApiKeyForProvider(settings);
     if (!apiKey) {
@@ -116,12 +125,15 @@ export function StoryboardViewer({
     ) || [];
     const referenceImageUrls = [...linkedRefs, ...globalRefs].map((ref) => ref.objectPath);
 
+    // Use the effective prompt for the current aspect ratio
+    const effectivePrompt = getEffectivePrompt(scene);
+
     try {
       const response = await fetch("/api/vsl/generate-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: scene.imagePrompt,
+          prompt: effectivePrompt,
           provider: settings.imageProvider,
           apiKey,
           aspectRatio,
@@ -408,7 +420,7 @@ export function StoryboardViewer({
                       isGeneratingImage={generatingImages.has(scene.id)}
                       onGenerateImage={() => handleGenerateImage(scene)}
                       hasApiKey={hasApiKey}
-                      onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
+                      onPromptEdit={onScenePromptEdit ? (newPrompt, isOverride) => onScenePromptEdit(scene.id, newPrompt, isOverride, aspectRatio) : undefined}
                       onFramingChange={onSceneFramingChange ? (framing) => onSceneFramingChange(scene.id, framing) : undefined}
                       characterProfiles={settings.characterProfiles}
                       aspectRatio={aspectRatio}

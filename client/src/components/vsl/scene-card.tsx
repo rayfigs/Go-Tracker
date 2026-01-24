@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -6,10 +6,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off, Move, ZoomIn } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off, Move, ZoomIn, Layers } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Scene, CharacterProfile, AspectRatio, ReferenceImage, ImageFraming } from "@shared/schema";
+import type { Scene, CharacterProfile, AspectRatio, ReferenceImage, ImageFraming, ImagePromptOverrides } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
@@ -17,7 +18,7 @@ interface SceneCardProps {
   isGeneratingImage: boolean;
   onGenerateImage: () => void;
   hasApiKey: boolean;
-  onPromptEdit?: (newPrompt: string) => void;
+  onPromptEdit?: (newPrompt: string, isOverride?: boolean) => void;
   onFramingChange?: (framing: ImageFraming) => void;
   characterProfiles?: CharacterProfile[];
   aspectRatio?: AspectRatio;
@@ -40,7 +41,6 @@ export function SceneCard({
 }: SceneCardProps) {
   const { toast } = useToast();
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
-  const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
   const [aiFeedback, setAiFeedback] = useState("");
   const [isRefiningPrompt, setIsRefiningPrompt] = useState(false);
   const [showAiFeedback, setShowAiFeedback] = useState(false);
@@ -50,9 +50,25 @@ export function SceneCard({
     scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 }
   );
 
+  // Get the effective prompt for the current aspect ratio
+  const effectivePrompt = useMemo(() => {
+    const overrides = scene.imagePromptOverrides;
+    if (overrides && overrides[aspectRatio]) {
+      return overrides[aspectRatio]!;
+    }
+    return scene.imagePrompt;
+  }, [scene.imagePrompt, scene.imagePromptOverrides, aspectRatio]);
+
+  // Check if current aspect ratio has an override
+  const hasOverride = useMemo(() => {
+    return Boolean(scene.imagePromptOverrides?.[aspectRatio]);
+  }, [scene.imagePromptOverrides, aspectRatio]);
+
+  const [editedPrompt, setEditedPrompt] = useState(effectivePrompt);
+
   useEffect(() => {
-    setEditedPrompt(scene.imagePrompt);
-  }, [scene.imagePrompt]);
+    setEditedPrompt(effectivePrompt);
+  }, [effectivePrompt]);
 
   useEffect(() => {
     setLocalFraming(scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 });
@@ -95,15 +111,18 @@ export function SceneCard({
     }
   };
 
+  // Determine if we're editing an override (non-landscape) or the base prompt
+  const isEditingOverride = aspectRatio !== "landscape";
+
   const handleSavePrompt = () => {
-    if (onPromptEdit && editedPrompt !== scene.imagePrompt) {
-      onPromptEdit(editedPrompt);
+    if (onPromptEdit && editedPrompt !== effectivePrompt) {
+      onPromptEdit(editedPrompt, isEditingOverride);
     }
     setIsEditingPrompt(false);
   };
 
   const handleCancelEdit = () => {
-    setEditedPrompt(scene.imagePrompt);
+    setEditedPrompt(effectivePrompt);
     setIsEditingPrompt(false);
   };
 
@@ -113,7 +132,7 @@ export function SceneCard({
     setIsRefiningPrompt(true);
     try {
       const response = await apiRequest("POST", "/api/vsl/refine-prompt", {
-        currentPrompt: scene.imagePrompt,
+        currentPrompt: effectivePrompt,
         feedback: aiFeedback,
         characterProfiles: characterProfiles || [],
         imageUrl: imageUrl,
@@ -121,13 +140,15 @@ export function SceneCard({
       });
       const data = await response.json();
       if (data.refinedPrompt) {
-        onPromptEdit(data.refinedPrompt);
+        onPromptEdit(data.refinedPrompt, isEditingOverride);
         setEditedPrompt(data.refinedPrompt);
         setAiFeedback("");
         setShowAiFeedback(false);
         toast({
-          title: "Prompt Updated",
-          description: "The image prompt has been refined based on your feedback.",
+          title: isEditingOverride ? `${aspectRatio.charAt(0).toUpperCase() + aspectRatio.slice(1)} Override Saved` : "Prompt Updated",
+          description: isEditingOverride 
+            ? `The ${aspectRatio} prompt has been saved as an override.`
+            : "The image prompt has been refined based on your feedback.",
         });
       }
     } catch (error) {
@@ -411,10 +432,30 @@ export function SceneCard({
         {/* Image Prompt Section */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-              <Wand2 className="h-3 w-3" />
-              Image Prompt
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                <Wand2 className="h-3 w-3" />
+                Image Prompt
+              </span>
+              {hasOverride && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                      <Layers className="h-2.5 w-2.5 mr-0.5" />
+                      {aspectRatio}
+                    </Badge>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>This is a {aspectRatio}-specific override prompt</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              {isEditingOverride && !hasOverride && (
+                <span className="text-[10px] text-muted-foreground italic">
+                  (editing will create {aspectRatio} override)
+                </span>
+              )}
+            </div>
             {onPromptEdit && !isEditingPrompt && (
               <div className="flex gap-1">
                 <Button
@@ -517,7 +558,7 @@ export function SceneCard({
           ) : (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground line-clamp-3 cursor-pointer hover:text-foreground transition-colors" onClick={() => onPromptEdit && setIsEditingPrompt(true)}>
-                {scene.imagePrompt}
+                {effectivePrompt}
               </p>
               {onPromptEdit && hasApiKey && (
                 <Button

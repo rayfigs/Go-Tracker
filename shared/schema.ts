@@ -53,10 +53,19 @@ export type TextOverlay = z.infer<typeof textOverlaySchema>;
 export const imageFramingSchema = z.object({
   focalPointX: z.number().min(0).max(100).default(50),
   focalPointY: z.number().min(0).max(100).default(50),
-  zoom: z.number().min(100).max(200).default(100),
+  zoom: z.number().min(50).max(200).default(100),
 });
 
 export type ImageFraming = z.infer<typeof imageFramingSchema>;
+
+// Aspect ratio-specific prompt overrides
+export const imagePromptOverridesSchema = z.object({
+  landscape: z.string().optional(),
+  portrait: z.string().optional(),
+  square: z.string().optional(),
+});
+
+export type ImagePromptOverrides = z.infer<typeof imagePromptOverridesSchema>;
 
 // Scene in a storyboard
 export const sceneSchema = z.object({
@@ -68,7 +77,8 @@ export const sceneSchema = z.object({
   dialog: z.string(),
   visualDescription: z.string(),
   duration: z.number(),
-  imagePrompt: z.string(),
+  imagePrompt: z.string(), // Base prompt (default/landscape)
+  imagePromptOverrides: imagePromptOverridesSchema.optional(), // Aspect ratio-specific overrides
   imageUrl: z.string().optional(),
   textOverlays: z.array(textOverlaySchema).optional(),
   imageFraming: imageFramingSchema.optional(),
