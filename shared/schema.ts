@@ -173,6 +173,7 @@ export const refinePromptRequestSchema = z.object({
   feedback: z.string(),
   characterProfiles: z.array(characterProfileSchema).optional(),
   imageUrl: z.string().optional(),
+  aspectRatio: z.enum(["landscape", "portrait", "square"]).optional(),
 });
 
 export type RefinePromptRequest = z.infer<typeof refinePromptRequestSchema>;

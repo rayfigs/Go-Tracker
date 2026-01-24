@@ -100,10 +100,12 @@ export function SceneCard({
         feedback: aiFeedback,
         characterProfiles: characterProfiles || [],
         imageUrl: imageUrl,
+        aspectRatio: aspectRatio,
       });
       const data = await response.json();
       if (data.refinedPrompt) {
         onPromptEdit(data.refinedPrompt);
+        setEditedPrompt(data.refinedPrompt);
         setAiFeedback("");
         setShowAiFeedback(false);
       }
