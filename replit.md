@@ -25,6 +25,8 @@ This application generates professional video scripts using Claude AI. It suppor
 - **Reference Images**: Upload photos of locations or inspiration images to guide visual generation, with support for linking specific references to individual scenes
 - **Scene Prompt Editing**: Manually edit or AI-refine image prompts for each scene
 - **Text Layer Editor**: Add post-production text overlays separate from AI-generated images
+- **Voiceover Generation**: Generate AI voiceovers from scene dialog using ElevenLabs API
+- **Animatic Export**: Combine storyboard images with voiceover audio into an MP4 video using FFmpeg
 
 ## Script Formats
 
@@ -57,7 +59,8 @@ This application generates professional video scripts using Claude AI. It suppor
   - `storyboard-viewer.tsx` - Visualizes the storyboard sections and scenes
   - `scene-card.tsx` - Individual scene display with image generation
   - `export-panel.tsx` - Export functionality in multiple formats
-  - `settings-dialog.tsx` - API key configuration for image providers
+  - `settings-dialog.tsx` - API key configuration for image and voice providers
+  - `animatic-panel.tsx` - Voice generation and video export controls
 
 ### Backend (Express + Node.js)
 - `server/routes.ts` - API endpoints for script generation with streaming SSE responses
@@ -76,6 +79,8 @@ This application generates professional video scripts using Claude AI. It suppor
 - `POST /api/vsl/storyboard` - Generate storyboard from script (streaming)
 - `POST /api/vsl/generate-image` - Generate image for a scene
 - `POST /api/vsl/refine-prompt` - Refine image prompt using natural language feedback
+- `POST /api/vsl/generate-voice` - Generate voiceover audio using ElevenLabs
+- `POST /api/vsl/generate-animatic` - Generate animatic video combining images with audio
 
 ## Design System
 
@@ -101,6 +106,8 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added animatic video export with FFmpeg - combines storyboard images and voiceovers into MP4 video (January 2026)
+- Added ElevenLabs voiceover generation from scene dialog (January 2026)
 - Added aspect ratio-specific prompt overrides - each aspect ratio can have its own prompt without affecting others (January 2026)
 - Added scene-linked reference images with drag-and-drop multi-file upload (January 2026)
 - Added AI prompt refinement feature for natural language feedback on scene prompts (January 2026)
