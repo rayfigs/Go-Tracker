@@ -67,6 +67,15 @@ export const imagePromptOverridesSchema = z.object({
 
 export type ImagePromptOverrides = z.infer<typeof imagePromptOverridesSchema>;
 
+// Aspect ratio-specific image URL overrides
+export const imageUrlOverridesSchema = z.object({
+  landscape: z.string().optional(),
+  portrait: z.string().optional(),
+  square: z.string().optional(),
+});
+
+export type ImageUrlOverrides = z.infer<typeof imageUrlOverridesSchema>;
+
 // Scene in a storyboard
 export const sceneSchema = z.object({
   id: z.string(),
@@ -78,8 +87,9 @@ export const sceneSchema = z.object({
   visualDescription: z.string(),
   duration: z.number(),
   imagePrompt: z.string(), // Base prompt (default/landscape)
-  imagePromptOverrides: imagePromptOverridesSchema.optional(), // Aspect ratio-specific overrides
-  imageUrl: z.string().optional(),
+  imagePromptOverrides: imagePromptOverridesSchema.optional(), // Aspect ratio-specific prompt overrides
+  imageUrl: z.string().optional(), // Base image URL (default/landscape)
+  imageUrlOverrides: imageUrlOverridesSchema.optional(), // Aspect ratio-specific image URLs
   textOverlays: z.array(textOverlaySchema).optional(),
   imageFraming: imageFramingSchema.optional(),
 });
