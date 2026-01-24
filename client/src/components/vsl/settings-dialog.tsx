@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, CheckCircle2, Key, ExternalLink, Users, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Key, ExternalLink, Users, Plus, Trash2, Mic } from "lucide-react";
 import type { Settings, CharacterProfile } from "@shared/schema";
 
 interface SettingsDialogProps {
@@ -159,10 +159,14 @@ export function SettingsDialog({
         </DialogHeader>
 
         <Tabs defaultValue="api" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="api" className="gap-2" data-testid="tab-settings-api">
               <Key className="h-4 w-4" />
-              API Keys
+              Images
+            </TabsTrigger>
+            <TabsTrigger value="voice" className="gap-2" data-testid="tab-settings-voice">
+              <Mic className="h-4 w-4" />
+              Voice
             </TabsTrigger>
             <TabsTrigger value="characters" className="gap-2" data-testid="tab-settings-characters">
               <Users className="h-4 w-4" />
@@ -265,6 +269,118 @@ export function SettingsDialog({
               </p>
               <p>
                 Script generation uses Claude AI which is included at no extra cost.
+              </p>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="voice" className="space-y-4 mt-4">
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                Configure ElevenLabs for AI-powered voiceover generation in your animatics.
+              </p>
+            </div>
+
+            {/* ElevenLabs API Key */}
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="text-sm font-medium">
+                    ElevenLabs API Key
+                  </CardTitle>
+                  {settings.elevenLabsApiKey && (
+                    <Badge
+                      variant={settings.elevenLabsApiKey.length > 10 ? "default" : "destructive"}
+                      className="text-xs"
+                    >
+                      {settings.elevenLabsApiKey.length > 10 ? (
+                        <>
+                          <CheckCircle2 className="mr-1 h-3 w-3" />
+                          Configured
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="mr-1 h-3 w-3" />
+                          Invalid
+                        </>
+                      )}
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription>
+                  Required for generating voiceovers from scene dialog.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Input
+                  type="password"
+                  placeholder="Enter your ElevenLabs API key"
+                  value={settings.elevenLabsApiKey || ""}
+                  onChange={(e) => onSettingsChange({ ...settings, elevenLabsApiKey: e.target.value })}
+                  data-testid="input-elevenlabs-api-key"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  asChild
+                >
+                  <a
+                    href="https://elevenlabs.io/app/settings/api-keys"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-elevenlabs-api-key"
+                  >
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    Get API Key from ElevenLabs
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Voice Settings */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">Voice Settings</CardTitle>
+                <CardDescription>
+                  Configure the voice used for narration.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-xs">Voice ID (optional)</Label>
+                  <Input
+                    placeholder="e.g., 21m00Tcm4TlvDq8ikWAM"
+                    value={settings.elevenLabsVoiceId || ""}
+                    onChange={(e) => onSettingsChange({ ...settings, elevenLabsVoiceId: e.target.value })}
+                    data-testid="input-elevenlabs-voice-id"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Leave empty to use the default voice. Find voice IDs in your ElevenLabs library.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs">Model ID (optional)</Label>
+                  <Select
+                    value={settings.elevenLabsModelId || "eleven_multilingual_v2"}
+                    onValueChange={(value) => onSettingsChange({ ...settings, elevenLabsModelId: value })}
+                  >
+                    <SelectTrigger data-testid="select-elevenlabs-model">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="eleven_multilingual_v2">Multilingual v2 (Recommended)</SelectItem>
+                      <SelectItem value="eleven_turbo_v2_5">Turbo v2.5 (Faster)</SelectItem>
+                      <SelectItem value="eleven_turbo_v2">Turbo v2</SelectItem>
+                      <SelectItem value="eleven_monolingual_v1">English v1</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="text-xs text-muted-foreground">
+              <p>
+                ElevenLabs provides high-quality AI voice generation. Usage is billed by your ElevenLabs plan.
               </p>
             </div>
           </TabsContent>

@@ -92,6 +92,7 @@ export const sceneSchema = z.object({
   imageUrlOverrides: imageUrlOverridesSchema.optional(), // Aspect ratio-specific image URLs
   textOverlays: z.array(textOverlaySchema).optional(),
   imageFraming: imageFramingSchema.optional(),
+  voiceUrl: z.string().optional(), // Generated voiceover audio URL
 });
 
 export type Scene = z.infer<typeof sceneSchema>;
@@ -193,6 +194,10 @@ export const settingsSchema = z.object({
   stabilityApiKey: z.string().optional(),
   replicateApiKey: z.string().optional(),
   characterProfiles: z.array(characterProfileSchema).optional(),
+  // ElevenLabs settings for voice generation
+  elevenLabsApiKey: z.string().optional(),
+  elevenLabsVoiceId: z.string().optional(),
+  elevenLabsModelId: z.string().optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
