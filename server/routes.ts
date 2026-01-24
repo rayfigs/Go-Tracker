@@ -1112,6 +1112,57 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
     }
   });
 
+  // Helper function to clean dialog text for voice generation
+  // Removes stage directions, audio descriptions, and voice labels
+  function cleanDialogForVoice(text: string): { cleanedText: string; voiceStyle: string | null } {
+    let cleaned = text;
+    let voiceStyle: string | null = null;
+    
+    // Extract voice direction hints like (whispered, desperate) or (shouting)
+    const voiceDirectionMatch = cleaned.match(/\(([^)]+)\)/);
+    if (voiceDirectionMatch) {
+      const direction = voiceDirectionMatch[1].toLowerCase();
+      // Common voice directions that could inform delivery
+      if (direction.includes('whisper') || direction.includes('soft') || direction.includes('quiet')) {
+        voiceStyle = 'whisper';
+      } else if (direction.includes('shout') || direction.includes('loud') || direction.includes('yell')) {
+        voiceStyle = 'loud';
+      } else if (direction.includes('sad') || direction.includes('melancholy') || direction.includes('somber')) {
+        voiceStyle = 'sad';
+      } else if (direction.includes('excited') || direction.includes('enthusiastic') || direction.includes('happy')) {
+        voiceStyle = 'excited';
+      } else if (direction.includes('angry') || direction.includes('furious')) {
+        voiceStyle = 'angry';
+      } else if (direction.includes('desperate') || direction.includes('urgent')) {
+        voiceStyle = 'urgent';
+      }
+    }
+    
+    // Remove content in square brackets [Text overlay appears: ...]
+    cleaned = cleaned.replace(/\[[^\]]*\]/g, '');
+    
+    // Remove content in parentheses (whispered, desperate) - these are stage directions
+    cleaned = cleaned.replace(/\([^)]*\)/g, '');
+    
+    // Remove VOICEOVER: or VO: prefixes
+    cleaned = cleaned.replace(/^(VOICEOVER|VO)\s*:\s*/gi, '');
+    cleaned = cleaned.replace(/\b(VOICEOVER|VO)\s*:\s*/gi, '');
+    
+    // Remove AUDIO: descriptions (these are sound design notes, not spoken)
+    cleaned = cleaned.replace(/AUDIO\s*:\s*[^.]*\.?/gi, '');
+    
+    // Remove SFX: or SOUND: descriptions
+    cleaned = cleaned.replace(/(SFX|SOUND)\s*:\s*[^.]*\.?/gi, '');
+    
+    // Remove MUSIC: descriptions
+    cleaned = cleaned.replace(/MUSIC\s*:\s*[^.]*\.?/gi, '');
+    
+    // Clean up extra whitespace and trim
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    
+    return { cleanedText: cleaned, voiceStyle };
+  }
+
   // Generate voiceover using ElevenLabs
   app.post("/api/vsl/generate-voice", async (req: Request, res: Response) => {
     try {
@@ -1121,9 +1172,39 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
         return res.status(400).json({ error: "Missing required fields: text and apiKey" });
       }
 
+      // Clean the dialog text to remove stage directions
+      const { cleanedText, voiceStyle } = cleanDialogForVoice(text);
+      
+      // If no speakable text remains after cleaning, return empty
+      if (!cleanedText) {
+        return res.json({ audioUrl: null, skipped: true, reason: "No speakable text after cleaning" });
+      }
+
       // Default voice and model if not provided
       const voice = voiceId || "21m00Tcm4TlvDq8ikWAM"; // Rachel - default ElevenLabs voice
       const model = modelId || "eleven_multilingual_v2";
+      
+      // Adjust voice settings based on detected voice style
+      let stability = 0.5;
+      let similarity_boost = 0.75;
+      let style = 0.0;
+      
+      if (voiceStyle === 'whisper') {
+        stability = 0.8; // More stable for whispers
+        style = 0.3;
+      } else if (voiceStyle === 'loud' || voiceStyle === 'angry') {
+        stability = 0.3; // More variation for intensity
+        style = 0.6;
+      } else if (voiceStyle === 'sad') {
+        stability = 0.7;
+        style = 0.4;
+      } else if (voiceStyle === 'excited') {
+        stability = 0.4;
+        style = 0.5;
+      } else if (voiceStyle === 'urgent') {
+        stability = 0.4;
+        style = 0.4;
+      }
 
       const response = await fetch(
         `https://api.elevenlabs.io/v1/text-to-speech/${voice}`,
@@ -1135,12 +1216,12 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
             "xi-api-key": apiKey,
           },
           body: JSON.stringify({
-            text,
+            text: cleanedText,
             model_id: model,
             voice_settings: {
-              stability: 0.5,
-              similarity_boost: 0.75,
-              style: 0.0,
+              stability,
+              similarity_boost,
+              style,
               use_speaker_boost: true,
             },
           }),
