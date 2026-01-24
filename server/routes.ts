@@ -899,10 +899,11 @@ function getImageDimensions(aspectRatio: string): { width: number; height: numbe
 }
 
 // Helper to get fal.ai image size format
+// fal.ai expects: 'square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9'
 function getFalImageSize(aspectRatio: string): string {
   switch (aspectRatio) {
     case "portrait":
-      return "portrait_9_16";
+      return "portrait_16_9";
     case "square":
       return "square";
     case "landscape":
