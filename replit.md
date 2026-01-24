@@ -106,6 +106,7 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Fixed cinematic section ordering - sections now display in correct Hype Jet 8.2 sequence: Stimulation → Captivation → Anticipation → Validation → Affection Revelation (January 2026)
 - Fixed cinematic storyboard section-specific duration normalization - Anticipation section now correctly generates 4-7 scenes at 5-7s each instead of scaling down to 2s (January 2026)
 - Added real-time progress updates for animatic video generation using Server-Sent Events (January 2026)
 - Added timeout handling for FFmpeg operations to prevent indefinite hangs (January 2026)

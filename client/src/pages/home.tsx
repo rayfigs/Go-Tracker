@@ -366,9 +366,30 @@ export default function Home() {
     setStreamingText("Generating storyboard sections in parallel...");
     
     try {
+      // Define the correct order for Hype Jet 8.2 cinematic sections
+      const cinematicSectionOrder = [
+        'stimulation',      // 1. Pattern interrupt (0-2s)
+        'captivation',      // 2. Curiosity + stakes (2-6s)
+        'anticipation',     // 3. Escalation with micro-turns (6-70%)
+        'validation',       // 4. Payoff/reveal (70-83%)
+        'affectionRevelation', // 5. Emotional imprint (83-100%)
+        'impliedCuriosity', // 6. Optional future hook
+      ];
+      
       // Get script sections to generate storyboards for
       const scriptEntries = Object.entries(script as Record<string, string>);
-      const sectionData = scriptEntries.map(([key, content], index) => ({
+      
+      // Sort entries by the correct order for cinematic format
+      const sortedEntries = scriptFormat === 'cinematic' 
+        ? scriptEntries.sort((a, b) => {
+            const indexA = cinematicSectionOrder.indexOf(a[0]);
+            const indexB = cinematicSectionOrder.indexOf(b[0]);
+            // Put unknown sections at the end
+            return (indexA === -1 ? 999 : indexA) - (indexB === -1 ? 999 : indexB);
+          })
+        : scriptEntries;
+      
+      const sectionData = sortedEntries.map(([key, content], index) => ({
         sectionName: key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).trim(),
         sectionContent: content,
         sectionIndex: index,
