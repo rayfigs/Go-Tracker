@@ -267,7 +267,92 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
     }
   });
 
-  // Generate Storyboard from script
+  // Generate a single storyboard section
+  app.post("/api/vsl/storyboard-section", async (req: Request, res: Response) => {
+    try {
+      const { sectionName, sectionContent, visualStyle, productName, scriptFormat, sectionIndex } = req.body;
+
+      const styleGuidance: Record<string, string> = {
+        "talking-head": "Direct to camera shots, intimate close-ups, authentic feel, natural lighting",
+        "cinematic": "Film-style shots, dramatic lighting, sweeping camera moves, high production value, 35mm film look",
+        "motion-graphics": "Animated text, infographics, dynamic transitions, clean modern aesthetic",
+        "ugc": "User-generated content style, phone footage, raw authentic feel, testimonial style",
+        "realistic-film": "Realistic 35mm film photography, natural colors, cinematic depth of field",
+        "oil-painting": "Oil painting artistic style, rich textures, dramatic brushstrokes",
+        "stop-motion": "Stop frame animation style, tactile materials, handcrafted feel",
+        "comic-book": "90s comic book art style, bold lines, dynamic action poses, vibrant colors",
+        "storybook": "Storybook illustration style, warm and inviting, narrative visual storytelling",
+      };
+
+      const prompt = `You are a professional video storyboard artist. Create 2-3 detailed scenes for this single section of a ${visualStyle} style video for "${productName}".
+
+SECTION: ${sectionName}
+SECTION CONTENT: ${sectionContent}
+VISUAL STYLE: ${visualStyle}
+STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
+
+Create 2-3 scenes for this section. Each scene should include:
+- Shot type (Close-up, Medium shot, Wide shot, etc.)
+- Camera movement (Static, Pan, Zoom, Dolly, etc.)
+- Dialog excerpt (the spoken words or VO)
+- Visual description (what we see on screen)
+- Duration in seconds
+- Image generation prompt (detailed prompt for AI image generation)
+
+Return ONLY this JSON:
+{
+  "name": "${sectionName}",
+  "description": "Brief description of this section",
+  "scenes": [
+    {
+      "sceneNumber": 1,
+      "shotType": "Close-up",
+      "cameraMovement": "Slow zoom in",
+      "dialog": "Dialog text...",
+      "visualDescription": "Visual description...",
+      "duration": 5,
+      "imagePrompt": "Detailed ${visualStyle} style prompt..."
+    }
+  ]
+}`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-5",
+        max_tokens: 4096,
+        messages: [{ role: "user", content: prompt }],
+      });
+
+      const text = response.content[0].type === "text" ? response.content[0].text : "";
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        const section: StoryboardSection = {
+          name: parsed.name || sectionName,
+          description: parsed.description || "",
+          scenes: parsed.scenes.map((scene: any, idx: number) => ({
+            id: randomUUID(),
+            sectionName: parsed.name || sectionName,
+            sceneNumber: scene.sceneNumber || idx + 1,
+            shotType: scene.shotType || "Medium shot",
+            cameraMovement: scene.cameraMovement || "Static",
+            dialog: scene.dialog || "",
+            visualDescription: scene.visualDescription || "",
+            duration: scene.duration || 5,
+            imagePrompt: scene.imagePrompt || "",
+          })),
+        };
+        res.json({ section, sectionIndex });
+      } else {
+        res.status(500).json({ error: "Failed to parse section" });
+      }
+    } catch (error) {
+      console.error("Error generating section:", error);
+      res.status(500).json({ error: "Failed to generate section" });
+    }
+  });
+
+  // Generate Storyboard from script (legacy - still available)
   app.post("/api/vsl/storyboard", async (req: Request, res: Response) => {
     try {
       const parsed = generateStoryboardRequestSchema.safeParse(req.body);
