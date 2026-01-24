@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
-import type { Scene, CharacterProfile, AspectRatio } from "@shared/schema";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Scene, CharacterProfile, AspectRatio, ReferenceImage } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
@@ -17,6 +18,8 @@ interface SceneCardProps {
   onPromptEdit?: (newPrompt: string) => void;
   characterProfiles?: CharacterProfile[];
   aspectRatio?: AspectRatio;
+  referenceImages?: ReferenceImage[];
+  projectId?: string;
 }
 
 export function SceneCard({
@@ -28,12 +31,52 @@ export function SceneCard({
   onPromptEdit,
   characterProfiles,
   aspectRatio = "landscape",
+  referenceImages = [],
+  projectId,
 }: SceneCardProps) {
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
   const [aiFeedback, setAiFeedback] = useState("");
   const [isRefiningPrompt, setIsRefiningPrompt] = useState(false);
   const [showAiFeedback, setShowAiFeedback] = useState(false);
+  const [isLinkingRef, setIsLinkingRef] = useState(false);
+
+  const linkedRefs = referenceImages.filter(
+    (ref) => ref.linkedSceneIds && ref.linkedSceneIds.includes(scene.id)
+  );
+  const availableRefs = referenceImages.filter(
+    (ref) => !ref.linkedSceneIds || !ref.linkedSceneIds.includes(scene.id)
+  );
+
+  const handleLinkReference = async (refId: string) => {
+    if (!projectId) return;
+    setIsLinkingRef(true);
+    try {
+      await apiRequest("POST", `/api/projects/${projectId}/reference-images/${refId}/link`, {
+        sceneId: scene.id,
+      });
+      queryClient.invalidateQueries({ queryKey: [`/api/projects/${projectId}/reference-images`] });
+    } catch (error) {
+      console.error("Failed to link reference:", error);
+    } finally {
+      setIsLinkingRef(false);
+    }
+  };
+
+  const handleUnlinkReference = async (refId: string) => {
+    if (!projectId) return;
+    setIsLinkingRef(true);
+    try {
+      await apiRequest("DELETE", `/api/projects/${projectId}/reference-images/${refId}/link`, {
+        sceneId: scene.id,
+      });
+      queryClient.invalidateQueries({ queryKey: [`/api/projects/${projectId}/reference-images`] });
+    } catch (error) {
+      console.error("Failed to unlink reference:", error);
+    } finally {
+      setIsLinkingRef(false);
+    }
+  };
 
   const handleSavePrompt = () => {
     if (onPromptEdit && editedPrompt !== scene.imagePrompt) {
@@ -77,10 +120,99 @@ export function SceneCard({
           <CardTitle className="text-sm font-medium">
             Scene {scene.sceneNumber}
           </CardTitle>
-          <Badge variant="secondary" className="text-xs">
-            <Clock className="mr-1 h-3 w-3" />
-            {scene.duration}s
-          </Badge>
+          <div className="flex items-center gap-1">
+            {projectId && referenceImages.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    disabled={isLinkingRef}
+                    title="Link reference images"
+                    data-testid={`button-link-ref-${scene.id}`}
+                  >
+                    {linkedRefs.length > 0 ? (
+                      <Badge variant="secondary" className="h-5 w-5 p-0 flex items-center justify-center text-xs">
+                        {linkedRefs.length}
+                      </Badge>
+                    ) : (
+                      <Link2 className="h-3 w-3" />
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64 p-2" align="end">
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">Reference Images</p>
+                    
+                    {linkedRefs.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">Linked to this scene:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {linkedRefs.map((ref) => (
+                            <div
+                              key={ref.id}
+                              className="relative group w-12 h-12 rounded overflow-hidden"
+                            >
+                              <img
+                                src={ref.objectPath}
+                                alt={ref.filename}
+                                className="w-full h-full object-cover"
+                              />
+                              <Button
+                                variant="destructive"
+                                size="icon"
+                                className="absolute inset-0 w-full h-full opacity-0 group-hover:opacity-80 transition-opacity flex items-center justify-center rounded-none"
+                                onClick={() => handleUnlinkReference(ref.id)}
+                                disabled={isLinkingRef}
+                                data-testid={`button-unlink-ref-${ref.id}`}
+                              >
+                                <Link2Off className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {availableRefs.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">
+                          {linkedRefs.length > 0 ? "Add more:" : "Available:"}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {availableRefs.map((ref) => (
+                            <Button
+                              key={ref.id}
+                              variant="ghost"
+                              className="w-12 h-12 p-0 rounded overflow-hidden hover-elevate"
+                              onClick={() => handleLinkReference(ref.id)}
+                              disabled={isLinkingRef}
+                              data-testid={`button-add-ref-${ref.id}`}
+                            >
+                              <img
+                                src={ref.objectPath}
+                                alt={ref.filename}
+                                className="w-full h-full object-cover"
+                              />
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {referenceImages.length === 0 && (
+                      <p className="text-xs text-muted-foreground">No reference images uploaded</p>
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+            <Badge variant="secondary" className="text-xs">
+              <Clock className="mr-1 h-3 w-3" />
+              {scene.duration}s
+            </Badge>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">

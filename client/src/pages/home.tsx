@@ -6,7 +6,7 @@ import { StoryboardViewer } from "@/components/vsl/storyboard-viewer";
 import { ExportPanel } from "@/components/vsl/export-panel";
 import { ReferenceImages } from "@/components/vsl/reference-images";
 import { TextLayerEditor } from "@/components/vsl/text-layer-editor";
-import type { TextOverlay } from "@shared/schema";
+import type { TextOverlay, ReferenceImage } from "@shared/schema";
 import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,18 @@ export default function Home() {
   // Fetch projects
   const { data: projects = [], isLoading: projectsLoading } = useQuery<Project[]>({
     queryKey: ["/api/projects"],
+  });
+
+  // Fetch reference images for current project
+  const { data: referenceImages = [] } = useQuery<ReferenceImage[]>({
+    queryKey: ["/api/projects", currentProjectId, "reference-images"],
+    queryFn: async () => {
+      if (!currentProjectId) return [];
+      const response = await fetch(`/api/projects/${currentProjectId}/reference-images`);
+      if (!response.ok) throw new Error("Failed to fetch reference images");
+      return response.json();
+    },
+    enabled: !!currentProjectId,
   });
 
   // Create project mutation
@@ -733,6 +745,8 @@ export default function Home() {
               settings={settings}
               onSceneImageGenerated={handleSceneImageGenerated}
               onScenePromptEdit={handleScenePromptEdit}
+              referenceImages={referenceImages}
+              projectId={currentProjectId || undefined}
             />
           </TabsContent>
 
