@@ -389,6 +389,8 @@ export default function Home() {
               visualStyle,
               productName,
               scriptFormat,
+              scriptLength,
+              totalSections: sectionData.length,
               location,
               aspectRatio,
             }),
