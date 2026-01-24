@@ -55,7 +55,7 @@ export function SceneCard({
       await apiRequest("POST", `/api/projects/${projectId}/reference-images/${refId}/link`, {
         sceneId: scene.id,
       });
-      queryClient.invalidateQueries({ queryKey: [`/api/projects/${projectId}/reference-images`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "reference-images"] });
     } catch (error) {
       console.error("Failed to link reference:", error);
     } finally {
@@ -67,10 +67,10 @@ export function SceneCard({
     if (!projectId) return;
     setIsLinkingRef(true);
     try {
-      await apiRequest("DELETE", `/api/projects/${projectId}/reference-images/${refId}/link`, {
+      await apiRequest("POST", `/api/projects/${projectId}/reference-images/${refId}/unlink`, {
         sceneId: scene.id,
       });
-      queryClient.invalidateQueries({ queryKey: [`/api/projects/${projectId}/reference-images`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "reference-images"] });
     } catch (error) {
       console.error("Failed to unlink reference:", error);
     } finally {
@@ -126,18 +126,14 @@ export function SceneCard({
                 <PopoverTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
+                    size="sm"
                     disabled={isLinkingRef}
                     title="Link reference images"
                     data-testid={`button-link-ref-${scene.id}`}
                   >
-                    {linkedRefs.length > 0 ? (
-                      <Badge variant="secondary" className="h-5 w-5 p-0 flex items-center justify-center text-xs">
-                        {linkedRefs.length}
-                      </Badge>
-                    ) : (
-                      <Link2 className="h-3 w-3" />
+                    <Link2 className="h-3 w-3" />
+                    {linkedRefs.length > 0 && (
+                      <span className="ml-1 text-xs">{linkedRefs.length}</span>
                     )}
                   </Button>
                 </PopoverTrigger>

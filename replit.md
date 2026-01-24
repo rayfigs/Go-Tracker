@@ -21,7 +21,7 @@ This application generates professional video scripts using Claude AI. It suppor
 - **Aspect Ratio Control**: Choose landscape (16:9), portrait (9:16), or square (1:1) framing for storyboard images
 - **AI Prompt Refinement**: Use natural language feedback to refine scene image prompts with Claude AI (includes image vision for context-aware refinement)
 - **Character Profiles**: Define recurring characters with detailed descriptions for visual consistency across scenes
-- **Reference Images**: Upload photos of locations or inspiration images to guide visual generation
+- **Reference Images**: Upload photos of locations or inspiration images to guide visual generation, with support for linking specific references to individual scenes
 - **Scene Prompt Editing**: Manually edit or AI-refine image prompts for each scene
 - **Text Layer Editor**: Add post-production text overlays separate from AI-generated images
 
@@ -100,6 +100,7 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added scene-linked reference images with drag-and-drop multi-file upload (January 2026)
 - Added AI prompt refinement feature for natural language feedback on scene prompts (January 2026)
 - Added character profiles system for consistent characters across scenes (January 2026)
 - Improved reference images visibility with clear guidance when project not saved (January 2026)
