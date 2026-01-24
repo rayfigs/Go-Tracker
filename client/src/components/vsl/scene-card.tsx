@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off } from "lucide-react";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off, Move, ZoomIn } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Scene, CharacterProfile, AspectRatio, ReferenceImage } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import type { Scene, CharacterProfile, AspectRatio, ReferenceImage, ImageFraming } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
@@ -16,6 +18,7 @@ interface SceneCardProps {
   onGenerateImage: () => void;
   hasApiKey: boolean;
   onPromptEdit?: (newPrompt: string) => void;
+  onFramingChange?: (framing: ImageFraming) => void;
   characterProfiles?: CharacterProfile[];
   aspectRatio?: AspectRatio;
   referenceImages?: ReferenceImage[];
@@ -29,17 +32,31 @@ export function SceneCard({
   onGenerateImage,
   hasApiKey,
   onPromptEdit,
+  onFramingChange,
   characterProfiles,
   aspectRatio = "landscape",
   referenceImages = [],
   projectId,
 }: SceneCardProps) {
+  const { toast } = useToast();
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
   const [aiFeedback, setAiFeedback] = useState("");
   const [isRefiningPrompt, setIsRefiningPrompt] = useState(false);
   const [showAiFeedback, setShowAiFeedback] = useState(false);
   const [isLinkingRef, setIsLinkingRef] = useState(false);
+  const [showFramingControls, setShowFramingControls] = useState(false);
+  const [localFraming, setLocalFraming] = useState<ImageFraming>(
+    scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 }
+  );
+
+  useEffect(() => {
+    setEditedPrompt(scene.imagePrompt);
+  }, [scene.imagePrompt]);
+
+  useEffect(() => {
+    setLocalFraming(scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 });
+  }, [scene.imageFraming]);
 
   const linkedRefs = referenceImages.filter(
     (ref) => ref.linkedSceneIds && ref.linkedSceneIds.includes(scene.id)
@@ -108,9 +125,18 @@ export function SceneCard({
         setEditedPrompt(data.refinedPrompt);
         setAiFeedback("");
         setShowAiFeedback(false);
+        toast({
+          title: "Prompt Updated",
+          description: "The image prompt has been refined based on your feedback.",
+        });
       }
     } catch (error) {
       console.error("Failed to refine prompt:", error);
+      toast({
+        title: "Refinement Failed",
+        description: "Could not refine the prompt. Please try again.",
+        variant: "destructive",
+      });
     } finally {
       setIsRefiningPrompt(false);
     }
@@ -221,11 +247,30 @@ export function SceneCard({
           "aspect-video"
         }`}>
           {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={`Scene ${scene.sceneNumber}`}
-              className="w-full h-full object-cover"
-            />
+            <>
+              <img
+                src={imageUrl}
+                alt={`Scene ${scene.sceneNumber}`}
+                className="absolute inset-0 w-full h-full object-cover"
+                style={{
+                  transform: `scale(${localFraming.zoom / 100})`,
+                  transformOrigin: `${localFraming.focalPointX}% ${localFraming.focalPointY}%`,
+                  objectPosition: `${localFraming.focalPointX}% ${localFraming.focalPointY}%`,
+                }}
+              />
+              {onFramingChange && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="absolute top-2 right-2 opacity-70 hover:opacity-100"
+                  onClick={() => setShowFramingControls(!showFramingControls)}
+                  title="Adjust framing"
+                  data-testid={`button-framing-${scene.id}`}
+                >
+                  <Move className="h-3 w-3" />
+                </Button>
+              )}
+            </>
           ) : (
             <div className="flex flex-col items-center gap-2 text-muted-foreground p-4">
               <ImageIcon className="h-8 w-8" />
@@ -257,6 +302,109 @@ export function SceneCard({
             </div>
           )}
         </div>
+        
+        {/* Framing Controls */}
+        {showFramingControls && imageUrl && onFramingChange && (
+          <div className="space-y-3 p-3 bg-muted/50 rounded-md">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                <Move className="h-3 w-3" />
+                Image Framing
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onFramingChange(localFraming);
+                  setShowFramingControls(false);
+                  toast({ title: "Framing Saved", description: "Image framing has been updated." });
+                }}
+                data-testid={`button-save-framing-${scene.id}`}
+              >
+                <Check className="h-3 w-3 mr-1" />
+                Save
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Horizontal Position</span>
+                <span className="text-xs">{localFraming.focalPointX}%</span>
+              </div>
+              <Slider
+                value={[localFraming.focalPointX]}
+                onValueChange={(value) => setLocalFraming({ ...localFraming, focalPointX: value[0] })}
+                min={0}
+                max={100}
+                step={1}
+                className="w-full"
+                data-testid={`slider-focal-x-${scene.id}`}
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Vertical Position</span>
+                <span className="text-xs">{localFraming.focalPointY}%</span>
+              </div>
+              <Slider
+                value={[localFraming.focalPointY]}
+                onValueChange={(value) => setLocalFraming({ ...localFraming, focalPointY: value[0] })}
+                min={0}
+                max={100}
+                step={1}
+                className="w-full"
+                data-testid={`slider-focal-y-${scene.id}`}
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground flex items-center gap-1">
+                  <ZoomIn className="h-3 w-3" />
+                  Zoom
+                </span>
+                <span className="text-xs">{localFraming.zoom}%</span>
+              </div>
+              <Slider
+                value={[localFraming.zoom]}
+                onValueChange={(value) => setLocalFraming({ ...localFraming, zoom: value[0] })}
+                min={100}
+                max={200}
+                step={5}
+                className="w-full"
+                data-testid={`slider-zoom-${scene.id}`}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => {
+                  setLocalFraming({ focalPointX: 50, focalPointY: 50, zoom: 100 });
+                }}
+                data-testid={`button-reset-framing-${scene.id}`}
+              >
+                Reset
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="flex-1"
+                onClick={onGenerateImage}
+                disabled={isGeneratingImage || !hasApiKey}
+                data-testid={`button-regenerate-${scene.id}`}
+              >
+                {isGeneratingImage ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <>
+                    <ImageIcon className="h-3 w-3 mr-1" />
+                    Regenerate
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* Image Prompt Section */}
         <div className="space-y-2">

@@ -25,6 +25,7 @@ interface StoryboardViewerProps {
   settings: Settings;
   onSceneImageGenerated?: (sceneId: string, imageUrl: string) => void;
   onScenePromptEdit?: (sceneId: string, newPrompt: string) => void;
+  onSceneFramingChange?: (sceneId: string, framing: import("@shared/schema").ImageFraming) => void;
   referenceImages?: import("@shared/schema").ReferenceImage[];
   projectId?: string;
 }
@@ -54,6 +55,7 @@ export function StoryboardViewer({
   settings,
   onSceneImageGenerated,
   onScenePromptEdit,
+  onSceneFramingChange,
   referenceImages,
   projectId,
 }: StoryboardViewerProps) {
@@ -407,6 +409,7 @@ export function StoryboardViewer({
                       onGenerateImage={() => handleGenerateImage(scene)}
                       hasApiKey={hasApiKey}
                       onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
+                      onFramingChange={onSceneFramingChange ? (framing) => onSceneFramingChange(scene.id, framing) : undefined}
                       characterProfiles={settings.characterProfiles}
                       aspectRatio={aspectRatio}
                       referenceImages={referenceImages}

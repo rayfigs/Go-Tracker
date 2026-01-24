@@ -6,7 +6,7 @@ import { StoryboardViewer } from "@/components/vsl/storyboard-viewer";
 import { ExportPanel } from "@/components/vsl/export-panel";
 import { ReferenceImages } from "@/components/vsl/reference-images";
 import { TextLayerEditor } from "@/components/vsl/text-layer-editor";
-import type { TextOverlay, ReferenceImage } from "@shared/schema";
+import type { TextOverlay, ReferenceImage, ImageFraming } from "@shared/schema";
 import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -491,6 +491,19 @@ export default function Home() {
     setStoryboard(updatedStoryboard);
   };
 
+  // Handler for when scene framing is changed
+  const handleSceneFramingChange = (sceneId: string, framing: ImageFraming) => {
+    if (!storyboard) return;
+    
+    const updatedStoryboard = storyboard.map((section) => ({
+      ...section,
+      scenes: section.scenes.map((scene) =>
+        scene.id === sceneId ? { ...scene, imageFraming: framing } : scene
+      ),
+    }));
+    setStoryboard(updatedStoryboard);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -745,6 +758,7 @@ export default function Home() {
               settings={settings}
               onSceneImageGenerated={handleSceneImageGenerated}
               onScenePromptEdit={handleScenePromptEdit}
+              onSceneFramingChange={handleSceneFramingChange}
               referenceImages={referenceImages}
               projectId={currentProjectId || undefined}
             />
