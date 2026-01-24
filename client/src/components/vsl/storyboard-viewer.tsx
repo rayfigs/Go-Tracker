@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { SceneCard } from "./scene-card";
-import { Loader2, Layout, Film, RefreshCw, ImageIcon } from "lucide-react";
+import { Loader2, Layout, Film, RefreshCw, ImageIcon, Pencil, Check, X } from "lucide-react";
 import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat } from "@shared/schema";
 
 type AnyScript = Script | CinematicScript;
@@ -19,6 +20,8 @@ interface StoryboardViewerProps {
   isGenerating: boolean;
   streamingText: string;
   settings: Settings;
+  onSceneImageGenerated?: (sceneId: string, imageUrl: string) => void;
+  onScenePromptEdit?: (sceneId: string, newPrompt: string) => void;
 }
 
 const visualStyleLabels: Record<string, string> = {
@@ -42,11 +45,30 @@ export function StoryboardViewer({
   isGenerating,
   streamingText,
   settings,
+  onSceneImageGenerated,
+  onScenePromptEdit,
 }: StoryboardViewerProps) {
   const [activeSection, setActiveSection] = useState<string>("");
   const [generatingImages, setGeneratingImages] = useState<Set<string>>(new Set());
   const [sceneImages, setSceneImages] = useState<Map<string, string>>(new Map());
+  const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
+  const [editedPromptText, setEditedPromptText] = useState<string>("");
   const isVSL = scriptFormat === "vsl";
+
+  // Load existing images from storyboard when it changes
+  useEffect(() => {
+    if (storyboard) {
+      const existingImages = new Map<string, string>();
+      storyboard.forEach((section) => {
+        section.scenes.forEach((scene) => {
+          if (scene.imageUrl) {
+            existingImages.set(scene.id, scene.imageUrl);
+          }
+        });
+      });
+      setSceneImages(existingImages);
+    }
+  }, [storyboard]);
 
   if (!script) {
     return (
@@ -88,6 +110,10 @@ export function StoryboardViewer({
 
       const data = await response.json();
       setSceneImages((prev) => new Map(prev).set(scene.id, data.imageUrl));
+      // Notify parent to persist the image URL in the storyboard
+      if (onSceneImageGenerated) {
+        onSceneImageGenerated(scene.id, data.imageUrl);
+      }
     } catch (error) {
       console.error("Error generating image:", error);
     } finally {
@@ -278,6 +304,7 @@ export function StoryboardViewer({
                       isGeneratingImage={generatingImages.has(scene.id)}
                       onGenerateImage={() => handleGenerateImage(scene)}
                       hasApiKey={hasApiKey}
+                      onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
                     />
                   ))}
                 </div>
