@@ -17,6 +17,8 @@ This application generates professional video scripts using Claude AI. It suppor
 - **Image Generation**: Supports fal.ai, OpenAI DALL-E, Stability AI, and Replicate for generating scene images
 - **Multiple Visual Styles**: 35mm film, oil painting, stop motion, comic book, storybook, and more
 - **Export Options**: JSON, CSV, image prompts, voice script with timing, and Notch format
+- **Location-Grounded Imagery**: Set a real-world address to ground all visuals in authentic architectural and regional details
+- **Aspect Ratio Control**: Choose landscape (16:9), portrait (9:16), or square (1:1) framing for storyboard images
 
 ## Script Formats
 
@@ -92,6 +94,8 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added location field for grounding storyboard visuals in real-world addresses (January 2026)
+- Added aspect ratio selector (landscape 16:9, portrait 9:16, square 1:1) for storyboard images (January 2026)
 - Added project save/load functionality with database persistence (January 2026)
 - Added Cinematic format (Hype Jet 8.2) alongside VSL format (January 2026)
 - Increased max_tokens to 16384 for longer scripts
