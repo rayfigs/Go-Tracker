@@ -20,9 +20,9 @@ const imageProviders = [
     value: "fal",
     label: "fal.ai",
     description: "Fast & affordable (Recommended)",
-    docsUrl: "https://fal.ai",
-    keyPattern: /^[a-f0-9-]{30,}$/i,
-    keyHint: "UUID format (e.g., xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
+    docsUrl: "https://fal.ai/dashboard/keys",
+    keyPattern: /^.{10,}$/,
+    keyHint: "Your fal.ai API key",
   },
   {
     value: "openai",
