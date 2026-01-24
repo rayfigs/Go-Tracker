@@ -63,6 +63,7 @@ export function AnimaticPanel({
   const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [voiceProgress, setVoiceProgress] = useState({ current: 0, total: 0 });
+  const [videoProgress, setVideoProgress] = useState({ step: "", current: 0, total: 0, detail: "" });
   const [playingAudio, setPlayingAudio] = useState<string | null>(null);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +153,7 @@ export function AnimaticPanel({
     setIsGeneratingVideo(true);
     setError(null);
     setVideoUrl(null);
+    setVideoProgress({ step: "Starting...", current: 0, total: 0, detail: "Initializing video generation" });
 
     try {
       const scenesData = scenesWithImages.map(scene => ({
@@ -160,23 +162,83 @@ export function AnimaticPanel({
         duration: scene.duration,
       }));
 
-      const response = await apiRequest("POST", "/api/vsl/generate-animatic", {
-        scenes: scenesData,
-        aspectRatio,
+      // Use fetch with streaming for SSE
+      const response = await fetch("/api/vsl/generate-animatic", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          scenes: scenesData,
+          aspectRatio,
+        }),
       });
 
-      const data = await response.json();
-      
-      if (data.videoUrl) {
-        setVideoUrl(data.videoUrl);
-      } else if (data.error) {
-        setError(data.error);
+      if (!response.ok) {
+        const errorData = await response.json();
+        setError(errorData.error || "Failed to generate animatic video");
+        setIsGeneratingVideo(false);
+        return;
+      }
+
+      // Read SSE stream
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      if (reader) {
+        let receivedComplete = false;
+        
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                
+                if (data.type === "progress") {
+                  setVideoProgress({
+                    step: data.step,
+                    current: data.current,
+                    total: data.total,
+                    detail: data.detail || "",
+                  });
+                } else if (data.type === "complete") {
+                  receivedComplete = true;
+                  setVideoUrl(data.videoUrl);
+                  setIsGeneratingVideo(false);
+                  setVideoProgress({ step: "", current: 0, total: 0, detail: "" });
+                } else if (data.type === "error") {
+                  receivedComplete = true;
+                  setError(data.error);
+                  setIsGeneratingVideo(false);
+                  setVideoProgress({ step: "", current: 0, total: 0, detail: "" });
+                }
+              } catch (parseError) {
+                console.error("Failed to parse SSE data:", parseError);
+              }
+            }
+          }
+        }
+        
+        // Handle case where stream ended without complete/error event
+        if (!receivedComplete) {
+          setError("Video generation connection was interrupted. Please try again.");
+          setIsGeneratingVideo(false);
+          setVideoProgress({ step: "", current: 0, total: 0, detail: "" });
+        }
       }
     } catch (err) {
       console.error("Animatic generation error:", err);
       setError("Failed to generate animatic video");
-    } finally {
       setIsGeneratingVideo(false);
+      setVideoProgress({ step: "", current: 0, total: 0, detail: "" });
     }
   };
 
@@ -329,6 +391,32 @@ export function AnimaticPanel({
                 </>
               )}
             </Button>
+
+            {isGeneratingVideo && videoProgress.step && (
+              <div 
+                className="space-y-2 p-3 rounded-md bg-muted/50"
+                data-testid="video-progress-container"
+              >
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium" data-testid="video-progress-step">{videoProgress.step}</span>
+                  {videoProgress.total > 0 && (
+                    <span className="text-muted-foreground" data-testid="video-progress-count">
+                      {videoProgress.current} / {videoProgress.total}
+                    </span>
+                  )}
+                </div>
+                {videoProgress.detail && (
+                  <p className="text-xs text-muted-foreground" data-testid="video-progress-detail">{videoProgress.detail}</p>
+                )}
+                {videoProgress.total > 0 && (
+                  <Progress 
+                    value={(videoProgress.current / videoProgress.total) * 100} 
+                    className="h-2"
+                    data-testid="video-progress-bar"
+                  />
+                )}
+              </div>
+            )}
 
             {videoUrl && (
               <Button
