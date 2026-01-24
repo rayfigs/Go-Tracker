@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
-import type { Scene, CharacterProfile } from "@shared/schema";
+import type { Scene, CharacterProfile, AspectRatio } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
@@ -16,6 +16,7 @@ interface SceneCardProps {
   hasApiKey: boolean;
   onPromptEdit?: (newPrompt: string) => void;
   characterProfiles?: CharacterProfile[];
+  aspectRatio?: AspectRatio;
 }
 
 export function SceneCard({
@@ -26,6 +27,7 @@ export function SceneCard({
   hasApiKey,
   onPromptEdit,
   characterProfiles,
+  aspectRatio = "landscape",
 }: SceneCardProps) {
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(scene.imagePrompt);
@@ -83,7 +85,11 @@ export function SceneCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Image Area */}
-        <div className="aspect-video bg-muted rounded-lg flex items-center justify-center relative overflow-hidden">
+        <div className={`bg-muted rounded-lg flex items-center justify-center relative overflow-hidden ${
+          aspectRatio === "portrait" ? "aspect-[9/16]" : 
+          aspectRatio === "square" ? "aspect-square" : 
+          "aspect-video"
+        }`}>
           {imageUrl ? (
             <img
               src={imageUrl}
