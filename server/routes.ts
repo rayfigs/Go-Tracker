@@ -310,7 +310,70 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
         ? `\nLOCATION CONTEXT: This project is set at a REAL location: ${location}. All visuals must be grounded in this actual place. Reference real architectural features, local scenery, nearby landmarks, and the authentic character of this location. For any exterior shots, imagine what this specific address and its surroundings actually look like. Include regional details that would be authentic to this area.`
         : "";
 
-      const prompt = `You are a professional video storyboard artist. Create 2-3 detailed scenes for this single section of a ${visualStyle} style video for "${productName}".
+      // For cinematic format, calculate precise scene counts based on Hype Jet 8.2 framework
+      let sceneCount: number;
+      let sceneDurationGuidance: string;
+      let sectionGuidance: string;
+      let targetSectionDuration: number = sectionDuration; // Default to generic, override for cinematic
+      
+      if (scriptFormat === "cinematic") {
+        // Hype Jet 8.2 timing allocation:
+        // Stimulation: 0-2s (2s), Captivation: 2-6s (4s), Anticipation: 6-70%, Validation: 70-83%, Affection: 83-100%
+        const stimulationDuration = 2;
+        const captivationDuration = 4;
+        const anticipationEnd = Math.floor(targetDurationSeconds * 0.7);
+        const anticipationDuration = anticipationEnd - 6;
+        const validationEnd = Math.floor(targetDurationSeconds * 0.83);
+        const validationDuration = validationEnd - anticipationEnd;
+        const affectionDuration = targetDurationSeconds - validationEnd;
+        
+        // Set scene count and guidance based on section type
+        const sectionLower = sectionName.toLowerCase();
+        if (sectionLower.includes("stimulation")) {
+          sceneCount = 1;
+          targetSectionDuration = stimulationDuration;
+          sceneDurationGuidance = `Create exactly 1 scene of ${stimulationDuration} seconds. This is the PATTERN INTERRUPT that stops the scroll.`;
+          sectionGuidance = "Make this an unexpected, attention-grabbing moment that creates instant curiosity.";
+        } else if (sectionLower.includes("captivation")) {
+          sceneCount = 1;
+          targetSectionDuration = captivationDuration;
+          sceneDurationGuidance = `Create exactly 1 scene of ${captivationDuration} seconds. This establishes curiosity and stakes.`;
+          sectionGuidance = "The viewer must NEED to know what happens next. Create compelling stakes.";
+        } else if (sectionLower.includes("anticipation")) {
+          // CRITICAL: Micro-turns every 5-7 seconds
+          sceneCount = Math.max(4, Math.ceil(anticipationDuration / 6));
+          targetSectionDuration = anticipationDuration;
+          const perSceneDuration = Math.round(anticipationDuration / sceneCount);
+          sceneDurationGuidance = `Create ${sceneCount} scenes, each approximately ${perSceneDuration} seconds (5-7s each). Total: ${anticipationDuration} seconds.`;
+          sectionGuidance = `**MICRO-TURNS EVERY 5-7 SECONDS**: Each scene must have a distinct BEAT - a revelation, twist, setback, or emotional shift. Build tension through escalation. Dialog should be punchy, direct, and emotionally resonant. Each scene advances the story with something NEW.`;
+        } else if (sectionLower.includes("validation")) {
+          sceneCount = Math.max(2, Math.ceil(validationDuration / 5));
+          targetSectionDuration = validationDuration;
+          const perSceneDuration = Math.round(validationDuration / sceneCount);
+          sceneDurationGuidance = `Create ${sceneCount} scenes, each approximately ${perSceneDuration} seconds. Total: ${validationDuration} seconds.`;
+          sectionGuidance = "This is the PAYOFF that rewards viewer attention. Show transformation or solution in action.";
+        } else if (sectionLower.includes("affection") || sectionLower.includes("revelation")) {
+          sceneCount = Math.max(2, Math.ceil(affectionDuration / 5));
+          targetSectionDuration = affectionDuration;
+          const perSceneDuration = Math.round(affectionDuration / sceneCount);
+          sceneDurationGuidance = `Create ${sceneCount} scenes, each approximately ${perSceneDuration} seconds. Total: ${affectionDuration} seconds.`;
+          sectionGuidance = "Create an emotional imprint with clear call-to-action. End with lasting connection.";
+        } else {
+          // Default for any unrecognized section
+          sceneCount = Math.max(2, Math.ceil(sectionDuration / 6));
+          targetSectionDuration = sectionDuration;
+          sceneDurationGuidance = `Create ${sceneCount} scenes totaling ${sectionDuration} seconds. Each scene should be 5-7 seconds.`;
+          sectionGuidance = "Maintain engagement with clear beats and emotional resonance.";
+        }
+      } else {
+        // VSL format - standard 2-3 scenes per section
+        sceneCount = 3;
+        targetSectionDuration = sectionDuration;
+        sceneDurationGuidance = `Create 2-3 scenes totaling approximately ${sectionDuration} seconds. Each scene should be 3-8 seconds.`;
+        sectionGuidance = "Keep dialog concise so it can be naturally spoken within each scene's duration.";
+      }
+
+      const prompt = `You are a professional ${scriptFormat === "cinematic" ? "cinematic storyboard artist specializing in HIGH-RETENTION video content" : "video storyboard artist"}. Create detailed scenes for this section of a ${visualStyle} style video for "${productName}".
 
 SECTION: ${sectionName}
 SECTION CONTENT: ${sectionContent}
@@ -318,32 +381,38 @@ VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
 ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
 
-**CRITICAL TIMING**: This section should be approximately ${sectionDuration} seconds total (the full video is ${targetDurationSeconds} seconds).
-- Keep dialog CONCISE so it can be naturally spoken within each scene's duration
-- Each scene should be 3-6 seconds typically
-- Dialog should be approximately 2-3 words per second of scene duration
+**CRITICAL TIMING**: ${sceneDurationGuidance}
 
-Create 2-3 scenes for this section. Each scene should include:
+**SECTION GUIDANCE**: ${sectionGuidance}
+
+**DIALOG REQUIREMENTS**:
+- Every scene MUST have impactful dialog that advances the story
+- Use direct, conversational language that connects emotionally  
+- Each line should create tension, reveal something new, or evoke emotion
+- Dialog should be speakable within the scene duration (~2-3 words per second)
+- Use pattern interrupts: rhetorical questions, surprising statements, relatable moments
+
+Create exactly ${sceneCount} scene(s) for this section. Each scene should include:
 - Shot type (Close-up, Medium shot, Wide shot, etc.)
-- Camera movement (Static, Pan, Zoom, Dolly, etc.)
-- Dialog excerpt (SHORT, spoken naturally within the scene duration - NOT stage directions)
-- Visual description (what we see on screen - grounded in the real location if provided)
-- Duration in seconds (scenes should total ~${sectionDuration} seconds for this section)
-- Image generation prompt (detailed prompt for AI image generation - MUST include the aspect ratio framing and location-specific details if provided)
+- Camera movement (Static, Slow push, Rack focus, Tracking, etc.)
+- Dialog (EXACT words to be spoken - punchy, emotional, direct)
+- Visual description (specific, cinematic details - grounded in real location if provided)
+- Duration in seconds
+- Image generation prompt (detailed ${visualStyle} style prompt with aspect ratio framing)
 
 Return ONLY this JSON:
 {
   "name": "${sectionName}",
-  "description": "Brief description of this section",
+  "description": "Brief description of this section's role in the narrative",
   "scenes": [
     {
       "sceneNumber": 1,
       "shotType": "Close-up",
-      "cameraMovement": "Slow zoom in",
-      "dialog": "Dialog text...",
-      "visualDescription": "Visual description grounded in real location...",
+      "cameraMovement": "Slow push in",
+      "dialog": "Punchy, engaging dialog...",
+      "visualDescription": "Cinematic visual description...",
       "duration": 5,
-      "imagePrompt": "Detailed ${visualStyle} style prompt in ${aspectRatio} ${aspectRatioGuidance[aspectRatio]?.split(' ')[0] || '16:9'} format..."
+      "imagePrompt": "Detailed ${visualStyle} style prompt..."
     }
   ]
 }`;
@@ -366,11 +435,11 @@ Return ONLY this JSON:
         
         // Normalize durations to fit within sectionDuration
         // This guarantees the section matches its allocated time
-        const scaleFactor = sectionDuration > 0 && totalRawDuration > 0 
-          ? sectionDuration / totalRawDuration 
+        const scaleFactor = targetSectionDuration > 0 && totalRawDuration > 0 
+          ? targetSectionDuration / totalRawDuration 
           : 1;
         
-        console.log(`Section "${sectionName}": raw ${totalRawDuration}s, target ${sectionDuration}s, scaling by ${scaleFactor.toFixed(2)}`);
+        console.log(`Section "${sectionName}": raw ${totalRawDuration}s, target ${targetSectionDuration}s, scaling by ${scaleFactor.toFixed(2)}`);
         
         // First pass: scale durations with minimum constraint
         const minDuration = 2;
@@ -381,7 +450,7 @@ Return ONLY this JSON:
         
         // Reconciliation: iteratively adjust to hit exact target duration
         let scaledTotal = scaledDurations.reduce((sum: number, d: number) => sum + d, 0);
-        let delta = sectionDuration - scaledTotal;
+        let delta = targetSectionDuration - scaledTotal;
         
         // Distribute delta across scenes (positive = add time, negative = remove time)
         while (delta !== 0 && scaledDurations.length > 0) {
@@ -402,7 +471,7 @@ Return ONLY this JSON:
         }
         
         const finalTotal = scaledDurations.reduce((sum: number, d: number) => sum + d, 0);
-        console.log(`Section "${sectionName}": final total ${finalTotal}s (target was ${sectionDuration}s, delta remaining: ${delta})`);
+        console.log(`Section "${sectionName}": final total ${finalTotal}s (target was ${targetSectionDuration}s, delta remaining: ${delta})`);
         
         const section: StoryboardSection = {
           name: parsed.name || sectionName,

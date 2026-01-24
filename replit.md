@@ -43,11 +43,11 @@ This application generates professional video scripts using Claude AI. It suppor
 - Urgency Close
 
 ### Cinematic Format (Hype Jet 8.2)
-- Stimulation (0-2s): Pattern interrupt
-- Captivation (2-6s): Curiosity + stakes
-- Anticipation (6-40s): Escalation with micro-turns
-- Validation (40-50s): Payoff/reveal
-- Affection + Revelation (50-60s): Emotional imprint
+- Stimulation (0-2s): Pattern interrupt - 1 scene, ~2 seconds
+- Captivation (2-6s): Curiosity + stakes - 1 scene, ~4 seconds
+- Anticipation (6-70%): Escalation with micro-turns every 5-7 seconds - 4-7 scenes
+- Validation (70-83%): Payoff/reveal - 2+ scenes
+- Affection + Revelation (83-100%): Emotional imprint - 2+ scenes
 
 ## Architecture
 
@@ -106,6 +106,7 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Fixed cinematic storyboard section-specific duration normalization - Anticipation section now correctly generates 4-7 scenes at 5-7s each instead of scaling down to 2s (January 2026)
 - Added real-time progress updates for animatic video generation using Server-Sent Events (January 2026)
 - Added timeout handling for FFmpeg operations to prevent indefinite hangs (January 2026)
 - Fixed animatic timing synchronization - scene durations now scale and reconcile to match target script length exactly (January 2026)
