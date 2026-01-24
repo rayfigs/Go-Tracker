@@ -25,6 +25,8 @@ interface StoryboardViewerProps {
   settings: Settings;
   onSceneImageGenerated?: (sceneId: string, imageUrl: string) => void;
   onScenePromptEdit?: (sceneId: string, newPrompt: string) => void;
+  referenceImages?: import("@shared/schema").ReferenceImage[];
+  projectId?: string;
 }
 
 const visualStyleLabels: Record<string, string> = {
@@ -52,6 +54,8 @@ export function StoryboardViewer({
   settings,
   onSceneImageGenerated,
   onScenePromptEdit,
+  referenceImages,
+  projectId,
 }: StoryboardViewerProps) {
   const [activeSection, setActiveSection] = useState<string>("");
   const [generatingImages, setGeneratingImages] = useState<Set<string>>(new Set());
@@ -395,6 +399,8 @@ export function StoryboardViewer({
                       onPromptEdit={onScenePromptEdit ? (newPrompt) => onScenePromptEdit(scene.id, newPrompt) : undefined}
                       characterProfiles={settings.characterProfiles}
                       aspectRatio={aspectRatio}
+                      referenceImages={referenceImages}
+                      projectId={projectId}
                     />
                   ))}
                 </div>
