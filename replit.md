@@ -19,6 +19,7 @@ This application generates professional video scripts using Claude AI. It suppor
 - **Export Options**: JSON, CSV, image prompts, voice script with timing, and Notch format
 - **Location-Grounded Imagery**: Set a real-world address to ground all visuals in authentic architectural and regional details
 - **Aspect Ratio Control**: Choose landscape (16:9), portrait (9:16), or square (1:1) framing for storyboard images
+- **Aspect Ratio Prompt Overrides**: Create aspect-specific prompt variations (e.g., portrait top/bottom split vs landscape left/right split) without losing base prompts
 - **AI Prompt Refinement**: Use natural language feedback to refine scene image prompts with Claude AI (includes image vision for context-aware refinement)
 - **Character Profiles**: Define recurring characters with detailed descriptions for visual consistency across scenes
 - **Reference Images**: Upload photos of locations or inspiration images to guide visual generation, with support for linking specific references to individual scenes
@@ -100,6 +101,7 @@ Projects are saved to a PostgreSQL database. The system stores:
 
 ## Recent Changes
 
+- Added aspect ratio-specific prompt overrides - each aspect ratio can have its own prompt without affecting others (January 2026)
 - Added scene-linked reference images with drag-and-drop multi-file upload (January 2026)
 - Added AI prompt refinement feature for natural language feedback on scene prompts (January 2026)
 - Added character profiles system for consistent characters across scenes (January 2026)
