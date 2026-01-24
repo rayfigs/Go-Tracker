@@ -93,7 +93,7 @@ export function SettingsDialog({
   };
 
   const apiKey = getCurrentApiKey();
-  const isKeyValid = apiKey && currentProvider?.keyPattern?.test(apiKey);
+  const isKeyValid = apiKey && apiKey.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
