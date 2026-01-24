@@ -445,7 +445,18 @@ export default function Home() {
 
       // Final update with all completed sections
       const finalSections = completedSections.filter((s): s is StoryboardSection => s !== null);
-      setStoryboard(finalSections);
+      
+      // Recalculate global scene numbers across all sections
+      let globalSceneNumber = 1;
+      const sectionsWithGlobalNumbers = finalSections.map(section => ({
+        ...section,
+        scenes: section.scenes.map(scene => ({
+          ...scene,
+          sceneNumber: globalSceneNumber++,
+        })),
+      }));
+      
+      setStoryboard(sectionsWithGlobalNumbers);
       
       if (finalSections.length > 0) {
         toast({
