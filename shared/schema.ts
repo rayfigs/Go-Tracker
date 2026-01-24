@@ -49,6 +49,15 @@ export const textOverlaySchema = z.object({
 
 export type TextOverlay = z.infer<typeof textOverlaySchema>;
 
+// Image framing settings for different aspect ratios
+export const imageFramingSchema = z.object({
+  focalPointX: z.number().min(0).max(100).default(50),
+  focalPointY: z.number().min(0).max(100).default(50),
+  zoom: z.number().min(100).max(200).default(100),
+});
+
+export type ImageFraming = z.infer<typeof imageFramingSchema>;
+
 // Scene in a storyboard
 export const sceneSchema = z.object({
   id: z.string(),
@@ -62,6 +71,7 @@ export const sceneSchema = z.object({
   imagePrompt: z.string(),
   imageUrl: z.string().optional(),
   textOverlays: z.array(textOverlaySchema).optional(),
+  imageFraming: imageFramingSchema.optional(),
 });
 
 export type Scene = z.infer<typeof sceneSchema>;
