@@ -366,7 +366,7 @@ export function SceneCard({
               <Slider
                 value={[localFraming.zoom]}
                 onValueChange={(value) => setLocalFraming({ ...localFraming, zoom: value[0] })}
-                min={100}
+                min={50}
                 max={200}
                 step={5}
                 className="w-full"
@@ -513,9 +513,33 @@ export function SceneCard({
               </div>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground line-clamp-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => onPromptEdit && setIsEditingPrompt(true)}>
-              {scene.imagePrompt}
-            </p>
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground line-clamp-3 cursor-pointer hover:text-foreground transition-colors" onClick={() => onPromptEdit && setIsEditingPrompt(true)}>
+                {scene.imagePrompt}
+              </p>
+              {onPromptEdit && hasApiKey && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={onGenerateImage}
+                  disabled={isGeneratingImage}
+                  data-testid={`button-regenerate-from-prompt-${scene.id}`}
+                >
+                  {isGeneratingImage ? (
+                    <>
+                      <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <ImageIcon className="h-3 w-3 mr-2" />
+                      Generate Image from Prompt
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
           )}
         </div>
 
