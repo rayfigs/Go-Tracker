@@ -527,26 +527,32 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
   // Generate image for a scene (placeholder - requires external API)
   app.post("/api/vsl/generate-image", async (req: Request, res: Response) => {
     try {
-      const { prompt, provider, apiKey, aspectRatio = "landscape" } = req.body;
+      const { prompt, provider, apiKey, aspectRatio = "landscape", referenceImageUrls = [] } = req.body;
 
       if (!prompt || !provider || !apiKey) {
         return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      // Enhance prompt with reference image context if available
+      let enhancedPrompt = prompt;
+      if (referenceImageUrls.length > 0) {
+        enhancedPrompt = `${prompt}\n\n[Visual reference style from provided reference images should be incorporated]`;
       }
 
       let imageUrl: string;
 
       switch (provider) {
         case "fal":
-          imageUrl = await generateImageWithFal(prompt, apiKey, aspectRatio);
+          imageUrl = await generateImageWithFal(enhancedPrompt, apiKey, aspectRatio, referenceImageUrls);
           break;
         case "openai":
-          imageUrl = await generateImageWithOpenAI(prompt, apiKey, aspectRatio);
+          imageUrl = await generateImageWithOpenAI(enhancedPrompt, apiKey, aspectRatio);
           break;
         case "stability":
-          imageUrl = await generateImageWithStability(prompt, apiKey, aspectRatio);
+          imageUrl = await generateImageWithStability(enhancedPrompt, apiKey, aspectRatio);
           break;
         case "replicate":
-          imageUrl = await generateImageWithReplicate(prompt, apiKey, aspectRatio);
+          imageUrl = await generateImageWithReplicate(enhancedPrompt, apiKey, aspectRatio);
           break;
         default:
           return res.status(400).json({ error: "Invalid provider" });
@@ -788,7 +794,7 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
     }
   });
 
-  // Link a reference image to a scene
+  // Link a reference image to a scene (legacy route)
   app.post("/api/reference-images/:id/link-scene/:sceneId", async (req: Request, res: Response) => {
     try {
       const image = await storage.linkReferenceToScene(req.params.id as string, req.params.sceneId as string);
@@ -802,10 +808,46 @@ Return ONLY the refined prompt text, nothing else. No explanations, no quotes, j
     }
   });
 
-  // Unlink a reference image from a scene
+  // Unlink a reference image from a scene (legacy route)
   app.delete("/api/reference-images/:id/link-scene/:sceneId", async (req: Request, res: Response) => {
     try {
       const image = await storage.unlinkReferenceFromScene(req.params.id as string, req.params.sceneId as string);
+      if (!image) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.json(image);
+    } catch (error) {
+      console.error("Error unlinking reference from scene:", error);
+      res.status(500).json({ error: "Failed to unlink reference from scene" });
+    }
+  });
+
+  // Link a reference image to a scene (project-scoped route)
+  app.post("/api/projects/:projectId/reference-images/:id/link", async (req: Request, res: Response) => {
+    try {
+      const { sceneId } = req.body;
+      if (!sceneId) {
+        return res.status(400).json({ error: "sceneId is required" });
+      }
+      const image = await storage.linkReferenceToScene(req.params.id as string, sceneId);
+      if (!image) {
+        return res.status(404).json({ error: "Reference image not found" });
+      }
+      res.json(image);
+    } catch (error) {
+      console.error("Error linking reference to scene:", error);
+      res.status(500).json({ error: "Failed to link reference to scene" });
+    }
+  });
+
+  // Unlink a reference image from a scene (project-scoped route)
+  app.post("/api/projects/:projectId/reference-images/:id/unlink", async (req: Request, res: Response) => {
+    try {
+      const { sceneId } = req.body;
+      if (!sceneId) {
+        return res.status(400).json({ error: "sceneId is required" });
+      }
+      const image = await storage.unlinkReferenceFromScene(req.params.id as string, sceneId);
       if (!image) {
         return res.status(404).json({ error: "Reference image not found" });
       }
@@ -872,7 +914,11 @@ function getOpenAIImageSize(aspectRatio: string): string {
 }
 
 // Image generation helper functions
-async function generateImageWithFal(prompt: string, apiKey: string, aspectRatio: string): Promise<string> {
+async function generateImageWithFal(prompt: string, apiKey: string, aspectRatio: string, referenceImageUrls: string[] = []): Promise<string> {
+  // Note: fal.ai flux/schnell doesn't natively support reference images via IP-adapter
+  // Reference images are currently passed for future enhancement with IP-adapter models
+  // The prompt has been enhanced with reference context on the calling side
+  
   const response = await fetch("https://fal.run/fal-ai/flux/schnell", {
     method: "POST",
     headers: {

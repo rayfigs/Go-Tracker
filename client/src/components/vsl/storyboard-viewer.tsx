@@ -105,6 +105,15 @@ export function StoryboardViewer({
 
     setGeneratingImages((prev) => new Set(prev).add(scene.id));
 
+    // Get global and scene-linked reference images
+    const globalRefs = referenceImages?.filter(
+      (ref) => ref.category === "global" || !(ref.linkedSceneIds && ref.linkedSceneIds.length > 0)
+    ) || [];
+    const linkedRefs = referenceImages?.filter(
+      (ref) => ref.linkedSceneIds && ref.linkedSceneIds.includes(scene.id)
+    ) || [];
+    const referenceImageUrls = [...linkedRefs, ...globalRefs].map((ref) => ref.objectPath);
+
     try {
       const response = await fetch("/api/vsl/generate-image", {
         method: "POST",
@@ -114,6 +123,7 @@ export function StoryboardViewer({
           provider: settings.imageProvider,
           apiKey,
           aspectRatio,
+          referenceImageUrls,
         }),
       });
 
