@@ -95,6 +95,16 @@ const cinematicScriptSectionLabels: Record<string, { label: string; description:
   impliedCuriosity: { label: "Implied Curiosity", description: "Optional hook for what comes next" },
 };
 
+// Correct order for Hype Jet 8.2 cinematic sections
+const cinematicSectionOrder = [
+  'stimulation',
+  'captivation', 
+  'anticipation',
+  'validation',
+  'affectionRevelation',
+  'impliedCuriosity',
+];
+
 export function ScriptViewer({
   elements,
   script,
@@ -260,28 +270,39 @@ export function ScriptViewer({
           </CardHeader>
           <CardContent>
             <Accordion type="multiple" className="w-full" defaultValue={Object.keys(script)}>
-              {Object.entries(script).map(([key, value]) => {
-                const section = scriptSectionLabels[key];
-                if (!section || !value) return null;
+              {(() => {
+                const entries = Object.entries(script);
+                const sortedEntries = !isVSL 
+                  ? entries.sort((a, b) => {
+                      const indexA = cinematicSectionOrder.indexOf(a[0]);
+                      const indexB = cinematicSectionOrder.indexOf(b[0]);
+                      return (indexA === -1 ? 999 : indexA) - (indexB === -1 ? 999 : indexB);
+                    })
+                  : entries;
                 
-                return (
-                  <AccordionItem key={key} value={key}>
-                    <AccordionTrigger className="hover:no-underline">
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="font-medium">{section.label}</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          {section.description}
-                        </span>
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="bg-muted/50 rounded-lg p-4 whitespace-pre-wrap leading-relaxed">
-                        {value}
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                );
-              })}
+                return sortedEntries.map(([key, value]) => {
+                  const section = scriptSectionLabels[key];
+                  if (!section || !value) return null;
+                  
+                  return (
+                    <AccordionItem key={key} value={key}>
+                      <AccordionTrigger className="hover:no-underline">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="font-medium">{section.label}</span>
+                          <span className="text-xs text-muted-foreground font-normal">
+                            {section.description}
+                          </span>
+                        </div>
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        <div className="bg-muted/50 rounded-lg p-4 whitespace-pre-wrap leading-relaxed">
+                          {value}
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  );
+                });
+              })()}
             </Accordion>
           </CardContent>
         </Card>
