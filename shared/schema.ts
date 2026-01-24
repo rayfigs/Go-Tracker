@@ -98,6 +98,10 @@ export type VisualStyle = typeof visualStyles[number];
 export const scriptLengths = ["60", "90", "5", "10", "30"] as const;
 export type ScriptLength = typeof scriptLengths[number];
 
+// Aspect ratio options for storyboard images
+export const aspectRatios = ["landscape", "portrait", "square"] as const;
+export type AspectRatio = typeof aspectRatios[number];
+
 // API request schemas
 export const generateElementsRequestSchema = z.object({
   businessDescription: z.string().min(20, "Please provide a description (at least 20 characters)"),
@@ -121,6 +125,8 @@ export const generateStoryboardRequestSchema = z.object({
   visualStyle: z.enum(visualStyles),
   productName: z.string(),
   scriptFormat: z.enum(scriptFormats).default("vsl"),
+  location: z.string().optional(),
+  aspectRatio: z.enum(aspectRatios).default("landscape"),
 });
 
 export type GenerateStoryboardRequest = z.infer<typeof generateStoryboardRequestSchema>;
@@ -154,6 +160,8 @@ export const projects = pgTable("projects", {
   scriptFormat: text("script_format").notNull().default("vsl"),
   scriptLength: text("script_length").notNull().default("10"),
   visualStyle: text("visual_style").notNull().default("cinematic"),
+  location: text("location"),
+  aspectRatio: text("aspect_ratio").default("landscape"),
   elements: jsonb("elements"),
   script: jsonb("script"),
   storyboard: jsonb("storyboard"),
