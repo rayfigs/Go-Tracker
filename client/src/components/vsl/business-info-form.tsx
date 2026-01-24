@@ -5,18 +5,22 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, Clock, Film, Video, Camera, Users, Clapperboard, Megaphone, Palette, BookOpen } from "lucide-react";
-import type { ScriptLength, VisualStyle, ScriptFormat } from "@shared/schema";
+import { Loader2, Sparkles, Clock, Film, Video, Camera, Users, Clapperboard, Megaphone, Palette, BookOpen, MapPin, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
+import type { ScriptLength, VisualStyle, ScriptFormat, AspectRatio } from "@shared/schema";
 
 interface BusinessInfoFormProps {
   productName: string;
   setProductName: (value: string) => void;
   businessDescription: string;
   setBusinessDescription: (value: string) => void;
+  location: string;
+  setLocation: (value: string) => void;
   scriptLength: ScriptLength;
   setScriptLength: (value: ScriptLength) => void;
   visualStyle: VisualStyle;
   setVisualStyle: (value: VisualStyle) => void;
+  aspectRatio: AspectRatio;
+  setAspectRatio: (value: AspectRatio) => void;
   scriptFormat: ScriptFormat;
   setScriptFormat: (value: ScriptFormat) => void;
   onGenerate: () => void;
@@ -47,15 +51,25 @@ const visualStyleOptions = [
   { value: "storybook", label: "Storybook", description: "Illustrated narrative", icon: BookOpen },
 ];
 
+const aspectRatioOptions = [
+  { value: "landscape", label: "Landscape", description: "16:9", icon: RectangleHorizontal },
+  { value: "portrait", label: "Portrait", description: "9:16", icon: RectangleVertical },
+  { value: "square", label: "Square", description: "1:1", icon: Square },
+];
+
 export function BusinessInfoForm({
   productName,
   setProductName,
   businessDescription,
   setBusinessDescription,
+  location,
+  setLocation,
   scriptLength,
   setScriptLength,
   visualStyle,
   setVisualStyle,
+  aspectRatio,
+  setAspectRatio,
   scriptFormat,
   setScriptFormat,
   onGenerate,
@@ -144,6 +158,24 @@ export function BusinessInfoForm({
             />
           </div>
 
+          {/* Location for real-world grounding */}
+          <div className="space-y-2">
+            <Label htmlFor="location" className="flex items-center gap-2">
+              <MapPin className="h-4 w-4" />
+              Location (Optional)
+            </Label>
+            <Input
+              id="location"
+              placeholder="e.g., 343 W 4th St, Williamsport, PA 17701"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              data-testid="input-location"
+            />
+            <p className="text-xs text-muted-foreground">
+              Add a real address to ground your visuals in actual locations and scenery
+            </p>
+          </div>
+
           {/* Description */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -215,6 +247,30 @@ export function BusinessInfoForm({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          {/* Aspect Ratio for storyboard images */}
+          <div className="space-y-3">
+            <Label>Image Aspect Ratio</Label>
+            <div className="grid gap-2 grid-cols-3">
+              {aspectRatioOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setAspectRatio(option.value as AspectRatio)}
+                  className={`flex flex-col items-center gap-1 p-3 rounded-md border transition-all hover-elevate ${
+                    aspectRatio === option.value
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:border-primary/50"
+                  }`}
+                  data-testid={`button-aspect-${option.value}`}
+                >
+                  <option.icon className="h-5 w-5" />
+                  <span className="text-sm font-semibold">{option.label}</span>
+                  <span className="text-xs text-muted-foreground">{option.description}</span>
+                </button>
+              ))}
             </div>
           </div>
 

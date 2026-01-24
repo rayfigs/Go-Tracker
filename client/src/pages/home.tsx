@@ -17,7 +17,7 @@ import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Sa
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, Settings as SettingsType, Project } from "@shared/schema";
+import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, AspectRatio, Settings as SettingsType, Project } from "@shared/schema";
 
 type Elements = VSLElements | CinematicElements;
 type AnyScript = Script | CinematicScript;
@@ -36,8 +36,10 @@ export default function Home() {
   
   const [productName, setProductName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
+  const [location, setLocation] = useState("");
   const [scriptLength, setScriptLength] = useState<ScriptLength>("10");
   const [visualStyle, setVisualStyle] = useState<VisualStyle>("cinematic");
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>("landscape");
   const [scriptFormat, setScriptFormat] = useState<ScriptFormat>("vsl");
   
   const [elements, setElements] = useState<Elements | null>(null);
@@ -63,9 +65,11 @@ export default function Home() {
         name: data.name,
         productName,
         businessDescription,
+        location,
         scriptFormat,
         scriptLength,
         visualStyle,
+        aspectRatio,
         elements,
         script,
         storyboard,
@@ -97,9 +101,11 @@ export default function Home() {
       const response = await apiRequest("PATCH", `/api/projects/${id}`, {
         productName,
         businessDescription,
+        location,
         scriptFormat,
         scriptLength,
         visualStyle,
+        aspectRatio,
         elements,
         script,
         storyboard,
@@ -148,9 +154,11 @@ export default function Home() {
     setCurrentProjectId(project.id);
     setProductName(project.productName);
     setBusinessDescription(project.businessDescription);
+    setLocation((project as any).location || "");
     setScriptFormat(project.scriptFormat as ScriptFormat);
     setScriptLength(project.scriptLength as ScriptLength);
     setVisualStyle(project.visualStyle as VisualStyle);
+    setAspectRatio(((project as any).aspectRatio as AspectRatio) || "landscape");
     setElements(project.elements as Elements | null);
     setScript(project.script as AnyScript | null);
     setStoryboard(project.storyboard as StoryboardSection[] | null);
@@ -365,6 +373,8 @@ export default function Home() {
               visualStyle,
               productName,
               scriptFormat,
+              location,
+              aspectRatio,
             }),
           });
 
@@ -626,10 +636,14 @@ export default function Home() {
               setProductName={setProductName}
               businessDescription={businessDescription}
               setBusinessDescription={setBusinessDescription}
+              location={location}
+              setLocation={setLocation}
               scriptLength={scriptLength}
               setScriptLength={setScriptLength}
               visualStyle={visualStyle}
               setVisualStyle={setVisualStyle}
+              aspectRatio={aspectRatio}
+              setAspectRatio={setAspectRatio}
               scriptFormat={scriptFormat}
               setScriptFormat={setScriptFormat}
               onGenerate={handleGenerateElements}

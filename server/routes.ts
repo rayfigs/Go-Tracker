@@ -270,7 +270,7 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
   // Generate a single storyboard section
   app.post("/api/vsl/storyboard-section", async (req: Request, res: Response) => {
     try {
-      const { sectionName, sectionContent, visualStyle, productName, scriptFormat, sectionIndex } = req.body;
+      const { sectionName, sectionContent, visualStyle, productName, scriptFormat, sectionIndex, location, aspectRatio } = req.body;
 
       const styleGuidance: Record<string, string> = {
         "talking-head": "Direct to camera shots, intimate close-ups, authentic feel, natural lighting",
@@ -284,20 +284,31 @@ Write compelling, conversational copy that sounds natural when spoken. Include e
         "storybook": "Storybook illustration style, warm and inviting, narrative visual storytelling",
       };
 
+      const aspectRatioGuidance: Record<string, string> = {
+        "landscape": "16:9 horizontal/landscape composition - wide shots work well, emphasize horizontal space",
+        "portrait": "9:16 vertical/portrait composition - close-ups and vertical subjects work well, emphasize vertical space",
+        "square": "1:1 square composition - centered subjects, balanced framing",
+      };
+
+      const locationContext = location 
+        ? `\nLOCATION CONTEXT: This project is set at a REAL location: ${location}. All visuals must be grounded in this actual place. Reference real architectural features, local scenery, nearby landmarks, and the authentic character of this location. For any exterior shots, imagine what this specific address and its surroundings actually look like. Include regional details that would be authentic to this area.`
+        : "";
+
       const prompt = `You are a professional video storyboard artist. Create 2-3 detailed scenes for this single section of a ${visualStyle} style video for "${productName}".
 
 SECTION: ${sectionName}
 SECTION CONTENT: ${sectionContent}
 VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
+ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
 
 Create 2-3 scenes for this section. Each scene should include:
 - Shot type (Close-up, Medium shot, Wide shot, etc.)
 - Camera movement (Static, Pan, Zoom, Dolly, etc.)
 - Dialog excerpt (the spoken words or VO)
-- Visual description (what we see on screen)
+- Visual description (what we see on screen - grounded in the real location if provided)
 - Duration in seconds
-- Image generation prompt (detailed prompt for AI image generation)
+- Image generation prompt (detailed prompt for AI image generation - MUST include the aspect ratio framing and location-specific details if provided)
 
 Return ONLY this JSON:
 {
@@ -309,9 +320,9 @@ Return ONLY this JSON:
       "shotType": "Close-up",
       "cameraMovement": "Slow zoom in",
       "dialog": "Dialog text...",
-      "visualDescription": "Visual description...",
+      "visualDescription": "Visual description grounded in real location...",
       "duration": 5,
-      "imagePrompt": "Detailed ${visualStyle} style prompt..."
+      "imagePrompt": "Detailed ${visualStyle} style prompt in ${aspectRatio} ${aspectRatioGuidance[aspectRatio]?.split(' ')[0] || '16:9'} format..."
     }
   ]
 }`;
@@ -360,7 +371,7 @@ Return ONLY this JSON:
         return res.status(400).json({ error: parsed.error.message });
       }
 
-      const { script, visualStyle, productName, scriptFormat } = parsed.data;
+      const { script, visualStyle, productName, scriptFormat, location, aspectRatio } = parsed.data;
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -378,6 +389,16 @@ Return ONLY this JSON:
         "storybook": "Storybook illustration style, warm and inviting, narrative visual storytelling",
       };
 
+      const aspectRatioGuidance: Record<string, string> = {
+        "landscape": "16:9 horizontal/landscape composition",
+        "portrait": "9:16 vertical/portrait composition",
+        "square": "1:1 square composition",
+      };
+
+      const locationContext = location 
+        ? `\nLOCATION: This project is set at ${location}. Ground all visuals in this actual location with authentic details.`
+        : "";
+
       let sectionNames: string[];
       if (scriptFormat === "cinematic") {
         sectionNames = ["Stimulation", "Captivation", "Anticipation", "Validation", "Affection + Revelation"];
@@ -389,6 +410,7 @@ Return ONLY this JSON:
 
 VISUAL STYLE: ${visualStyle}
 STYLE GUIDANCE: ${styleGuidance[visualStyle] || styleGuidance.cinematic}
+ASPECT RATIO: ${aspectRatioGuidance[aspectRatio] || aspectRatioGuidance.landscape}${locationContext}
 
 SCRIPT SECTIONS:
 ${JSON.stringify(script, null, 2)}
