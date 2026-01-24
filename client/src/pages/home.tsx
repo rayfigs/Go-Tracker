@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { BusinessInfoForm } from "@/components/vsl/business-info-form";
 import { ScriptViewer } from "@/components/vsl/script-viewer";
@@ -451,8 +451,29 @@ export default function Home() {
   const isVSL = scriptFormat === "vsl";
   const hasUnsavedChanges = productName || businessDescription || elements || script || storyboard;
 
+  // Sequential save queue to persist images one at a time without race conditions
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Queue a storyboard save - each save captures the exact storyboard state at call time
+  const queueStoryboardSave = useCallback((storyboardToSave: StoryboardSection[], projectId: string) => {
+    // Chain the save onto the queue, capturing the specific storyboard state
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      try {
+        await apiRequest("PATCH", `/api/projects/${projectId}`, {
+          storyboard: storyboardToSave,
+        });
+        // Invalidate cache to keep UI in sync
+        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      } catch (error) {
+        console.error("Failed to auto-save storyboard:", error);
+        // Silent failure is acceptable for auto-save - user can manually save
+      }
+    });
+  }, []);
+
   // Handler for when an image is generated for a scene
   // Stores images in aspect ratio-specific overrides when not in landscape mode
+  // Also auto-saves to database sequentially to handle bulk generation
   const handleSceneImageGenerated = (sceneId: string, imageUrl: string, imageAspectRatio: AspectRatio) => {
     if (!storyboard) return;
     
@@ -479,6 +500,11 @@ export default function Home() {
       }),
     }));
     setStoryboard(updatedStoryboard);
+    
+    // Queue auto-save if project exists (sequential to prevent race conditions)
+    if (currentProjectId) {
+      queueStoryboardSave(updatedStoryboard, currentProjectId);
+    }
   };
 
   // Handler for when a scene prompt is edited
