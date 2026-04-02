@@ -7,6 +7,7 @@ import { ExportPanel } from "@/components/vsl/export-panel";
 import { ReferenceImages } from "@/components/vsl/reference-images";
 import { TextLayerEditor } from "@/components/vsl/text-layer-editor";
 import { AnimaticPanel } from "@/components/vsl/animatic-panel";
+import { PipelineDashboard } from "@/components/vsl/pipeline-dashboard";
 import type { TextOverlay, ReferenceImage, ImageFraming } from "@shared/schema";
 import { SettingsDialog } from "@/components/vsl/settings-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -17,17 +18,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Save, FolderOpen, Trash2, Plus, Clock, Type } from "lucide-react";
+import { Settings, Video, FileText, Layout, Download, Sparkles, Clapperboard, Save, FolderOpen, Trash2, Plus, Clock, Type, Workflow, LogOut } from "lucide-react";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { VSLElements, CinematicElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, AspectRatio, Settings as SettingsType, Project } from "@shared/schema";
+import { apiRequest, queryClient, API_BASE, buildHeaders } from "@/lib/queryClient";
+import { useAuth } from "@/hooks/use-auth";
+import type { VSLElements, CinematicElements, StoryfindingElements, Script, CinematicScript, StoryboardSection, ScriptLength, VisualStyle, ScriptFormat, AspectRatio, Settings as SettingsType, Project, ImageVersion } from "@shared/schema";
 
-type Elements = VSLElements | CinematicElements;
+type Elements = VSLElements | CinematicElements | StoryfindingElements;
 type AnyScript = Script | CinematicScript;
 
 export default function Home() {
   const { toast } = useToast();
+  const { signOut, isAuthenticated, authEnabled, user } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -36,9 +39,11 @@ export default function Home() {
   
   const [settings, setSettings] = useLocalStorage<SettingsType>("vsl-settings", {
     imageProvider: "fal",
+    videoProvider: "runway",
   });
   
   const [productName, setProductName] = useState("");
+  const [clientId, setClientId] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
   const [location, setLocation] = useState("");
   const [scriptLength, setScriptLength] = useState<ScriptLength>("10");
@@ -80,6 +85,7 @@ export default function Home() {
       const response = await apiRequest("POST", "/api/projects", {
         name: data.name,
         productName,
+        clientId: clientId || null,
         businessDescription,
         location,
         scriptFormat,
@@ -116,6 +122,7 @@ export default function Home() {
     mutationFn: async (id: string) => {
       const response = await apiRequest("PATCH", `/api/projects/${id}`, {
         productName,
+        clientId: clientId || null,
         businessDescription,
         location,
         scriptFormat,
@@ -169,6 +176,7 @@ export default function Home() {
   const handleLoadProject = (project: Project) => {
     setCurrentProjectId(project.id);
     setProductName(project.productName);
+    setClientId(((project as any).clientId as string) || "");
     setBusinessDescription(project.businessDescription);
     setLocation((project as any).location || "");
     setScriptFormat(project.scriptFormat as ScriptFormat);
@@ -210,6 +218,7 @@ export default function Home() {
   const handleNewProject = () => {
     setCurrentProjectId(null);
     setProductName("");
+    setClientId("");
     setBusinessDescription("");
     setScriptFormat("vsl");
     setScriptLength("10");
@@ -231,9 +240,9 @@ export default function Home() {
     setStreamingText("");
     
     try {
-      const response = await fetch("/api/vsl/elements", {
+      const response = await fetch(`${API_BASE}/api/vsl/elements`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ businessDescription, productName, scriptFormat }),
       });
       
@@ -302,10 +311,10 @@ export default function Home() {
     setStreamingText("");
     
     try {
-      const response = await fetch("/api/vsl/script", {
+      const response = await fetch(`${API_BASE}/api/vsl/script`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ elements, scriptLength, productName, scriptFormat }),
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ elements, scriptLength, productName, scriptFormat, clientId: clientId || undefined }),
       });
       
       if (!response.ok) throw new Error("Failed to generate script");
@@ -402,9 +411,9 @@ export default function Home() {
       // Generate all sections in parallel
       const generateSection = async (section: typeof sectionData[0]) => {
         try {
-          const response = await fetch("/api/vsl/storyboard-section", {
+          const response = await fetch(`${API_BASE}/api/vsl/storyboard-section`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: await buildHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               ...section,
               visualStyle,
@@ -414,6 +423,12 @@ export default function Home() {
               totalSections: sectionData.length,
               location,
               aspectRatio,
+              // Pass the full script so each section knows the complete narrative arc
+              fullScript: sortedEntries.map(([key, content]) => ({
+                sectionName: key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).trim(),
+                content,
+              })),
+              clientId: clientId || undefined,
             }),
           });
 
@@ -483,6 +498,98 @@ export default function Home() {
     }
   };
 
+  // Unified story generation — single call produces StoryboardSection[] directly
+  const handleGenerateStory = async () => {
+    if (!elements) return;
+
+    setIsGeneratingStoryboard(true);
+    setStoryboard([]);
+    const startTime = Date.now();
+    let charCount = 0;
+    const updateProgress = (chars: number) => {
+      charCount = chars;
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      setStreamingText(`⏱ ${elapsed}s elapsed · ~${(chars / 1024).toFixed(1)}KB received\n\nClaude is writing your complete storyboard with scenes, shots, dialog, and image prompts.\nThis typically takes 60-90 seconds for a full story.`);
+    };
+    updateProgress(0);
+    const progressInterval = setInterval(() => updateProgress(charCount), 1000);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/vsl/story`, {
+        method: "POST",
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          elements,
+          scriptLength,
+          productName,
+          scriptFormat,
+          visualStyle,
+          aspectRatio,
+          location,
+          businessDescription,
+          clientId: clientId || undefined,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to generate story");
+      }
+
+      // Read SSE stream
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fullText = "";
+
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.slice(6));
+
+                if (data.content) {
+                  fullText += data.content;
+                  updateProgress(fullText.length);
+                } else if (data.storyboard) {
+                  setStoryboard(data.storyboard);
+                  toast({
+                    title: "Story Complete",
+                    description: `Generated ${data.storyboard.length} sections with ${data.storyboard.reduce((sum: number, s: any) => sum + s.scenes.length, 0)} scenes.`,
+                  });
+                } else if (data.error) {
+                  toast({
+                    title: "Error",
+                    description: data.error,
+                    variant: "destructive",
+                  });
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Error generating story:", error);
+      toast({
+        title: "Error",
+        description: "Failed to generate story. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      clearInterval(progressInterval);
+      setIsGeneratingStoryboard(false);
+      setStreamingText("");
+    }
+  };
+
   const isVSL = scriptFormat === "vsl";
   const hasUnsavedChanges = productName || businessDescription || elements || script || storyboard;
 
@@ -508,41 +615,175 @@ export default function Home() {
 
   // Handler for when an image is generated for a scene
   // Stores images in aspect ratio-specific overrides when not in landscape mode
-  // Also auto-saves to database sequentially to handle bulk generation
+  // Also persists image version to imageHistory for review/rollback
+  // Auto-saves to database sequentially to handle bulk generation
   // Uses functional setState to avoid stale closure issues during bulk generation
-  const handleSceneImageGenerated = (sceneId: string, imageUrl: string, imageAspectRatio: AspectRatio) => {
+  const handleSceneImageGenerated = (sceneId: string, imageUrl: string, imageAspectRatio: AspectRatio, version?: ImageVersion) => {
     // Use functional update to get the latest storyboard state
     setStoryboard((prevStoryboard) => {
       if (!prevStoryboard) return prevStoryboard;
-      
-      // Update the storyboard state with the new image URL
+
+      // Update the storyboard state with the new image URL and version history
       const updatedStoryboard = prevStoryboard.map((section) => ({
         ...section,
         scenes: section.scenes.map((scene) => {
           if (scene.id !== sceneId) return scene;
-          
+
+          // Build updated scene with image URL
+          let updatedScene = { ...scene };
+
           // For landscape (default), update the base imageUrl
           // For portrait/square, update the imageUrlOverrides
           if (imageAspectRatio === "landscape") {
-            return { ...scene, imageUrl };
+            updatedScene.imageUrl = imageUrl;
           } else {
             const currentOverrides = scene.imageUrlOverrides || {};
+            updatedScene.imageUrlOverrides = {
+              ...currentOverrides,
+              [imageAspectRatio]: imageUrl,
+            };
+          }
+
+          // Persist version to imageHistory if provided
+          if (version) {
+            const existingHistory = scene.imageHistory || [];
+            // Check if this version already exists (by id)
+            const versionExists = existingHistory.some(v => v.id === version.id);
+
+            if (versionExists) {
+              // Update existing version's isSelected status
+              updatedScene.imageHistory = existingHistory.map(v => ({
+                ...v,
+                isSelected: v.id === version.id,
+              }));
+            } else {
+              // Add new version and mark others as not selected
+              updatedScene.imageHistory = [
+                ...existingHistory.map(v => ({ ...v, isSelected: false })),
+                { ...version, isSelected: true },
+              ];
+            }
+          }
+
+          return updatedScene;
+        }),
+      }));
+
+      // Queue auto-save if project exists (sequential to prevent race conditions)
+      if (currentProjectId) {
+        queueStoryboardSave(updatedStoryboard, currentProjectId);
+      }
+
+      return updatedStoryboard;
+    });
+  };
+
+  // Handler for when a shot-level image is generated
+  const handleShotImageGenerated = (sceneId: string, shotId: string, imageUrl: string, imageAspectRatio: AspectRatio, version?: import("@shared/schema").ImageVersion) => {
+    setStoryboard((prevStoryboard) => {
+      if (!prevStoryboard) return prevStoryboard;
+
+      const updatedStoryboard = prevStoryboard.map((section) => ({
+        ...section,
+        scenes: section.scenes.map((scene) => {
+          if (scene.id !== sceneId || !scene.shots) return scene;
+
+          return {
+            ...scene,
+            shots: scene.shots.map((shot) => {
+              if (shot.id !== shotId) return shot;
+
+              const updatedShot = imageAspectRatio === "landscape"
+                ? { ...shot, imageUrl }
+                : {
+                    ...shot,
+                    imageUrlOverrides: {
+                      ...shot.imageUrlOverrides,
+                      [imageAspectRatio]: imageUrl,
+                    },
+                  };
+
+              // Append version to shot's imageHistory
+              if (version) {
+                const existingHistory = (shot.imageHistory || []).map(v => ({ ...v, isSelected: false }));
+                updatedShot.imageHistory = [...existingHistory, { ...version, isSelected: true }];
+              }
+
+              return updatedShot;
+            }),
+          };
+        }),
+      }));
+
+      if (currentProjectId) {
+        queueStoryboardSave(updatedStoryboard, currentProjectId);
+      }
+
+      return updatedStoryboard;
+    });
+  };
+
+  // Handler for editing a shot's image prompt
+  const handleShotPromptEdit = (sceneId: string, shotId: string, newPrompt: string) => {
+    setStoryboard((prevStoryboard) => {
+      if (!prevStoryboard) return prevStoryboard;
+
+      const updatedStoryboard = prevStoryboard.map((section) => ({
+        ...section,
+        scenes: section.scenes.map((scene) => {
+          if (scene.id !== sceneId || !scene.shots) return scene;
+
+          return {
+            ...scene,
+            shots: scene.shots.map((shot) => {
+              if (shot.id !== shotId) return shot;
+              return { ...shot, imagePrompt: newPrompt };
+            }),
+          };
+        }),
+      }));
+
+      if (currentProjectId) {
+        queueStoryboardSave(updatedStoryboard, currentProjectId);
+      }
+
+      return updatedStoryboard;
+    });
+  };
+
+  // Handler for when a video is generated for a scene
+  // Stores videos in aspect ratio-specific overrides when not in landscape mode
+  const handleSceneVideoGenerated = (sceneId: string, videoUrl: string, videoAspectRatio: AspectRatio) => {
+    setStoryboard((prevStoryboard) => {
+      if (!prevStoryboard) return prevStoryboard;
+
+      const updatedStoryboard = prevStoryboard.map((section) => ({
+        ...section,
+        scenes: section.scenes.map((scene) => {
+          if (scene.id !== sceneId) return scene;
+
+          // For landscape (default), update the base videoUrl
+          // For portrait/square, update the videoUrlOverrides
+          if (videoAspectRatio === "landscape") {
+            return { ...scene, videoUrl };
+          } else {
+            const currentOverrides = scene.videoUrlOverrides || {};
             return {
               ...scene,
-              imageUrlOverrides: {
+              videoUrlOverrides: {
                 ...currentOverrides,
-                [imageAspectRatio]: imageUrl,
+                [videoAspectRatio]: videoUrl,
               },
             };
           }
         }),
       }));
-      
-      // Queue auto-save if project exists (sequential to prevent race conditions)
+
+      // Queue auto-save if project exists
       if (currentProjectId) {
         queueStoryboardSave(updatedStoryboard, currentProjectId);
       }
-      
+
       return updatedStoryboard;
     });
   };
@@ -774,6 +1015,16 @@ export default function Home() {
               <Settings className="h-5 w-5" />
             </Button>
             <ThemeToggle />
+            {authEnabled && isAuthenticated && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => signOut()}
+                title={user?.email ? `Sign out (${user.email})` : "Sign out"}
+              >
+                <LogOut className="h-5 w-5" />
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -795,10 +1046,10 @@ export default function Home() {
               <Sparkles className="h-4 w-4" />
               <span className="hidden sm:inline">Script</span>
             </TabsTrigger>
-            <TabsTrigger 
-              value="storyboard" 
-              className="gap-2" 
-              disabled={!script}
+            <TabsTrigger
+              value="storyboard"
+              className="gap-2"
+              disabled={!script && !elements}
               data-testid="tab-storyboard"
             >
               <Layout className="h-4 w-4" />
@@ -813,9 +1064,18 @@ export default function Home() {
               <Clapperboard className="h-4 w-4" />
               <span className="hidden sm:inline">Animatic</span>
             </TabsTrigger>
-            <TabsTrigger 
-              value="text-layer" 
-              className="gap-2" 
+            <TabsTrigger
+              value="pipeline"
+              className="gap-2"
+              disabled={!storyboard}
+              data-testid="tab-pipeline"
+            >
+              <Workflow className="h-4 w-4" />
+              <span className="hidden sm:inline">Pipeline</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="text-layer"
+              className="gap-2"
               disabled={!storyboard}
               data-testid="tab-text-layer"
             >
@@ -837,6 +1097,8 @@ export default function Home() {
             <BusinessInfoForm
               productName={productName}
               setProductName={setProductName}
+              clientId={clientId}
+              setClientId={setClientId}
               businessDescription={businessDescription}
               setBusinessDescription={setBusinessDescription}
               location={location}
@@ -865,6 +1127,7 @@ export default function Home() {
               scriptLength={scriptLength}
               scriptFormat={scriptFormat}
               onGenerateScript={handleGenerateScript}
+              onElementsUpdate={(updated) => setElements(updated)}
               isGenerating={isGeneratingScript}
               streamingText={streamingText}
             />
@@ -879,14 +1142,21 @@ export default function Home() {
               aspectRatio={aspectRatio}
               onAspectRatioChange={setAspectRatio}
               onGenerateStoryboard={handleGenerateStoryboard}
+              onGenerateStory={handleGenerateStory}
+              hasElements={!!elements}
+              elements={elements}
               isGenerating={isGeneratingStoryboard}
               streamingText={streamingText}
               settings={settings}
               onSceneImageGenerated={handleSceneImageGenerated}
+              onSceneVideoGenerated={handleSceneVideoGenerated}
               onScenePromptEdit={handleScenePromptEdit}
               onSceneFramingChange={handleSceneFramingChange}
+              onShotImageGenerated={handleShotImageGenerated}
+              onShotPromptEdit={handleShotPromptEdit}
               referenceImages={referenceImages}
               projectId={currentProjectId || undefined}
+              clientId={clientId || undefined}
             />
           </TabsContent>
 
@@ -896,6 +1166,16 @@ export default function Home() {
               settings={settings}
               aspectRatio={aspectRatio}
               onSceneVoiceGenerated={handleSceneVoiceGenerated}
+            />
+          </TabsContent>
+
+          <TabsContent value="pipeline" className="space-y-6">
+            <PipelineDashboard
+              storyboard={storyboard}
+              settings={settings}
+              aspectRatio={aspectRatio}
+              visualStyle={visualStyle}
+              onStoryboardUpdate={setStoryboard}
             />
           </TabsContent>
 
@@ -913,6 +1193,10 @@ export default function Home() {
               script={script}
               storyboard={storyboard}
               scriptFormat={scriptFormat}
+              aspectRatio={aspectRatio}
+              visualStyle={visualStyle}
+              location={location}
+              settings={settings}
             />
           </TabsContent>
         </Tabs>
@@ -923,6 +1207,11 @@ export default function Home() {
         onOpenChange={setSettingsOpen}
         settings={settings}
         onSettingsChange={setSettings}
+        businessDescription={businessDescription}
+        productName={productName}
+        scriptFormat={scriptFormat}
+        targetAudience={elements ? ('targetAudience' in elements ? elements.targetAudience : undefined) : undefined}
+        visualStyle={visualStyle}
       />
 
       {/* Footer */}

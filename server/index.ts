@@ -1,7 +1,20 @@
+import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
+import cors from "cors";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+
+// Prevent the server from crashing on unhandled errors.
+// Without these, a single failed API call (e.g., Anthropic timeout) can kill
+// the entire process — and on macOS, AirPlay Receiver on port 5000 then
+// intercepts all subsequent requests with HTTP 403.
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception (server kept running):", err);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection (server kept running):", reason);
+});
 
 const app = express();
 const httpServer = createServer(app);
@@ -11,6 +24,15 @@ declare module "http" {
     rawBody: unknown;
   }
 }
+
+// CORS — allow the Vercel-hosted frontend (or local dev) to reach this backend.
+// In production, set FRONTEND_URL to the Vercel domain.
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    credentials: true,
+  }),
+);
 
 app.use(
   express.json({
@@ -79,7 +101,13 @@ app.use((req, res, next) => {
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
-  if (process.env.NODE_ENV === "production") {
+  //
+  // When FRONTEND_URL is set the frontend lives on Vercel, so the
+  // Express server on Railway does NOT need to serve static files.
+  if (process.env.FRONTEND_URL) {
+    // Split deploy: Vercel serves the SPA, Railway is API-only.
+    log("Split deploy mode — static files served by Vercel");
+  } else if (process.env.NODE_ENV === "production") {
     serveStatic(app);
   } else {
     const { setupVite } = await import("./vite");
@@ -87,18 +115,22 @@ app.use((req, res, next) => {
   }
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
+  // Default to 5000. Note: macOS AirPlay Receiver also binds to *:5000, but Node binding
+  // to 127.0.0.1:5000 specifically takes priority for localhost requests.
   const port = parseInt(process.env.PORT || "5000", 10);
+  const host = process.env.HOST || "127.0.0.1";
+  // Image/video generation can take 30-180 seconds — increase timeouts
+  httpServer.timeout = 300_000; // 5 minutes
+  httpServer.requestTimeout = 300_000;
+  httpServer.headersTimeout = 310_000;
+
   httpServer.listen(
     {
       port,
-      host: "0.0.0.0",
-      reusePort: true,
+      host,
     },
     () => {
-      log(`serving on port ${port}`);
+      log(`serving on http://${host}:${port}`);
     },
   );
 })();

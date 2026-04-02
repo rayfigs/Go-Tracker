@@ -11,6 +11,8 @@ import type { ScriptLength, VisualStyle, ScriptFormat, AspectRatio } from "@shar
 interface BusinessInfoFormProps {
   productName: string;
   setProductName: (value: string) => void;
+  clientId: string;
+  setClientId: (value: string) => void;
   businessDescription: string;
   setBusinessDescription: (value: string) => void;
   location: string;
@@ -60,6 +62,8 @@ const aspectRatioOptions = [
 export function BusinessInfoForm({
   productName,
   setProductName,
+  clientId,
+  setClientId,
   businessDescription,
   setBusinessDescription,
   location,
@@ -156,6 +160,20 @@ export function BusinessInfoForm({
               onChange={(e) => setProductName(e.target.value)}
               data-testid="input-product-name"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="clientId">Client ID (Optional)</Label>
+            <Input
+              id="clientId"
+              placeholder="Supabase client_id for brand kit lookup"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              data-testid="input-client-id"
+            />
+            <p className="text-xs text-muted-foreground">
+              Link a Supabase client record to pull brand colors, tone, and compliance guidance into scripts and image prompts
+            </p>
           </div>
 
           {/* Location for real-world grounding */}
@@ -284,12 +302,12 @@ export function BusinessInfoForm({
             {isGenerating ? (
               <>
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                Extracting {isVSL ? "VSL" : "Story"} Elements...
+                {isVSL ? "Extracting VSL Elements..." : "Discovering Story..."}
               </>
             ) : (
               <>
                 <Sparkles className="mr-2 h-5 w-5" />
-                Extract {isVSL ? "VSL" : "Story"} Elements
+                {isVSL ? "Extract VSL Elements" : "Discover Story"}
               </>
             )}
           </Button>

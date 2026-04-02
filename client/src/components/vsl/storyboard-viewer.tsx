@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { API_BASE, buildHeaders } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SceneCard } from "./scene-card";
 import { Loader2, Layout, Film, RefreshCw, ImageIcon, Pencil, Check, X, Monitor, Smartphone, Square } from "lucide-react";
-import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, ScriptFormat, AspectRatio } from "@shared/schema";
+import type { Script, CinematicScript, StoryboardSection, VisualStyle, Settings, Scene, Shot, ScriptFormat, AspectRatio, ImageVersion } from "@shared/schema";
 
 type AnyScript = Script | CinematicScript;
 
@@ -20,14 +22,21 @@ interface StoryboardViewerProps {
   aspectRatio: AspectRatio;
   onAspectRatioChange?: (aspectRatio: AspectRatio) => void;
   onGenerateStoryboard: () => void;
+  onGenerateStory?: () => void;
+  hasElements?: boolean;
+  elements?: any; // For accessing Storyfinding character physical description
   isGenerating: boolean;
   streamingText: string;
   settings: Settings;
-  onSceneImageGenerated?: (sceneId: string, imageUrl: string, aspectRatio: AspectRatio) => void;
+  onSceneImageGenerated?: (sceneId: string, imageUrl: string, aspectRatio: AspectRatio, version?: ImageVersion) => void;
+  onSceneVideoGenerated?: (sceneId: string, videoUrl: string, aspectRatio: AspectRatio) => void;
   onScenePromptEdit?: (sceneId: string, newPrompt: string, isOverride?: boolean, aspectRatio?: AspectRatio) => void;
   onSceneFramingChange?: (sceneId: string, framing: import("@shared/schema").ImageFraming) => void;
+  onShotImageGenerated?: (sceneId: string, shotId: string, imageUrl: string, aspectRatio: AspectRatio, version?: ImageVersion) => void;
+  onShotPromptEdit?: (sceneId: string, shotId: string, newPrompt: string) => void;
   referenceImages?: import("@shared/schema").ReferenceImage[];
   projectId?: string;
+  clientId?: string;
 }
 
 const visualStyleLabels: Record<string, string> = {
@@ -50,21 +59,46 @@ export function StoryboardViewer({
   aspectRatio,
   onAspectRatioChange,
   onGenerateStoryboard,
+  onGenerateStory,
+  hasElements,
+  elements,
   isGenerating,
   streamingText,
   settings,
   onSceneImageGenerated,
+  onSceneVideoGenerated,
   onScenePromptEdit,
   onSceneFramingChange,
+  onShotImageGenerated,
+  onShotPromptEdit,
   referenceImages,
   projectId,
+  clientId,
 }: StoryboardViewerProps) {
+  const { toast } = useToast();
+  const isServerManagedImageProvider = settings.imageProvider === "gemini";
+
+  // Extract character physical description from Storyfinding elements
+  const characterPhysicalDescription = elements?.character?.physicalDescription || undefined;
+
   const [activeSection, setActiveSection] = useState<string>("");
   const [generatingImages, setGeneratingImages] = useState<Set<string>>(new Set());
   const [sceneImages, setSceneImages] = useState<Map<string, string>>(new Map());
   const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
   const [editedPromptText, setEditedPromptText] = useState<string>("");
   const [isGeneratingAll, setIsGeneratingAll] = useState(false);
+  const [generatingVideos, setGeneratingVideos] = useState<Set<string>>(new Set());
+  const [sceneVideos, setSceneVideos] = useState<Map<string, string>>(new Map());
+  const [isGeneratingAllVideos, setIsGeneratingAllVideos] = useState(false);
+  // Image version history per scene (sceneId -> ImageVersion[])
+  const [sceneImageHistory, setSceneImageHistory] = useState<Map<string, ImageVersion[]>>(new Map());
+  // Prompt warnings from last generation per scene
+  const [scenePromptWarnings, setScenePromptWarnings] = useState<Map<string, string[]>>(new Map());
+  // Shot-level image state
+  const [shotImages, setShotImages] = useState<Map<string, string>>(new Map()); // shotId → imageUrl
+  const [generatingShots, setGeneratingShots] = useState<Set<string>>(new Set()); // shotIds generating
+  // Shot-level image history (shotId → ImageVersion[])
+  const [shotImageHistory, setShotImageHistory] = useState<Map<string, ImageVersion[]>>(new Map());
   const isVSL = scriptFormat === "vsl";
 
   // Get the effective image URL for a scene based on current aspect ratio
@@ -79,31 +113,82 @@ export function StoryboardViewer({
     return overrides?.[aspectRatio];
   }, [aspectRatio]);
 
-  // Load existing images from storyboard when it changes or aspect ratio changes
+  // Get the effective video URL for a scene based on current aspect ratio
+  const getEffectiveVideoUrl = useCallback((scene: Scene): string | undefined => {
+    if (aspectRatio === "landscape") {
+      return scene.videoUrl;
+    }
+    const overrides = scene.videoUrlOverrides;
+    return overrides?.[aspectRatio];
+  }, [aspectRatio]);
+
+  // Load existing images, videos, and image history from storyboard when it changes or aspect ratio changes
   useEffect(() => {
     if (storyboard) {
       const existingImages = new Map<string, string>();
+      const existingVideos = new Map<string, string>();
+      const existingHistory = new Map<string, ImageVersion[]>();
+
+      const existingShotImages = new Map<string, string>();
+
       storyboard.forEach((section) => {
         section.scenes.forEach((scene) => {
-          const effectiveUrl = getEffectiveImageUrl(scene);
-          if (effectiveUrl) {
-            existingImages.set(scene.id, effectiveUrl);
+          const effectiveImageUrl = getEffectiveImageUrl(scene);
+          if (effectiveImageUrl) {
+            existingImages.set(scene.id, effectiveImageUrl);
+          }
+          const effectiveVideoUrl = getEffectiveVideoUrl(scene);
+          if (effectiveVideoUrl) {
+            existingVideos.set(scene.id, effectiveVideoUrl);
+          }
+          // Load image history from persisted scene data
+          if (scene.imageHistory && scene.imageHistory.length > 0) {
+            existingHistory.set(scene.id, scene.imageHistory);
+          }
+          // Load shot-level images and history
+          if (scene.shots) {
+            scene.shots.forEach((shot) => {
+              const shotUrl = aspectRatio === "landscape"
+                ? shot.imageUrl
+                : shot.imageUrlOverrides?.[aspectRatio];
+              if (shotUrl) {
+                existingShotImages.set(shot.id, shotUrl);
+              }
+            });
           }
         });
       });
-      setSceneImages(existingImages);
-    }
-  }, [storyboard, aspectRatio, getEffectiveImageUrl]);
+      // Load shot-level image history
+      const existingShotHistory = new Map<string, ImageVersion[]>();
+      storyboard.forEach((section) => {
+        section.scenes.forEach((scene) => {
+          if (scene.shots) {
+            scene.shots.forEach((shot) => {
+              if (shot.imageHistory && shot.imageHistory.length > 0) {
+                existingShotHistory.set(shot.id, shot.imageHistory);
+              }
+            });
+          }
+        });
+      });
 
-  if (!script) {
+      setSceneImages(existingImages);
+      setSceneVideos(existingVideos);
+      setSceneImageHistory(existingHistory);
+      setShotImages(existingShotImages);
+      setShotImageHistory(existingShotHistory);
+    }
+  }, [storyboard, aspectRatio, getEffectiveImageUrl, getEffectiveVideoUrl]);
+
+  if (!script && !hasElements) {
     return (
       <div className="max-w-4xl mx-auto">
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <Layout className="h-12 w-12 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-semibold mb-2">No Script Yet</h3>
+            <h3 className="text-lg font-semibold mb-2">No Story Elements Yet</h3>
             <p className="text-muted-foreground">
-              Go to the Script tab and generate a script first.
+              Go to the Input tab and generate your story elements first.
             </p>
           </CardContent>
         </Card>
@@ -122,8 +207,13 @@ export function StoryboardViewer({
 
   const handleGenerateImage = async (scene: Scene): Promise<string | null> => {
     const apiKey = getApiKeyForProvider(settings);
-    if (!apiKey) {
-      console.error("No API key configured for image generation");
+    if (!apiKey && !isServerManagedImageProvider) {
+      console.error(`No API key configured for provider: ${settings.imageProvider}. Settings keys:`, Object.keys(settings));
+      toast({
+        title: "No API Key",
+        description: `No API key found for ${settings.imageProvider}. Go to Settings tab and add your ${settings.imageProvider} API key.`,
+        variant: "destructive",
+      });
       return null;
     }
 
@@ -142,15 +232,23 @@ export function StoryboardViewer({
     const effectivePrompt = getEffectivePrompt(scene);
 
     try {
-      const response = await fetch("/api/vsl/generate-image", {
+      // Get active character profiles for consistency
+      const activeCharacters = (settings.characterProfiles || []).filter(c => c.isActive !== false);
+
+      const response = await fetch(`${API_BASE}/api/vsl/generate-image`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           prompt: effectivePrompt,
           provider: settings.imageProvider,
           apiKey,
           aspectRatio,
           referenceImageUrls,
+          characterProfiles: activeCharacters,
+          visualConsistency: settings.visualConsistency || null,
+          characterPhysicalDescription,
+          visualStyle,
+          clientId,
         }),
       });
 
@@ -158,15 +256,49 @@ export function StoryboardViewer({
 
       const data = await response.json();
       const imageUrl = data.imageUrl;
-      
+
+      // Track version history and create version object
+      let newVersion: ImageVersion | undefined;
+      if (data.version) {
+        newVersion = {
+          id: data.version.id,
+          imageUrl: data.version.imageUrl,
+          prompt: data.version.prompt,
+          aspectRatio: data.version.aspectRatio,
+          provider: data.version.provider,
+          generatedAt: data.version.generatedAt,
+          isFavorite: false,
+          isSelected: true,
+        };
+
+        setSceneImageHistory((prev) => {
+          const history = prev.get(scene.id) || [];
+          // Mark all other versions as not selected
+          const updatedHistory = history.map(v => ({ ...v, isSelected: false }));
+          return new Map(prev).set(scene.id, [...updatedHistory, newVersion!]);
+        });
+      }
+
+      // Track prompt warnings
+      if (data.promptWarnings && data.promptWarnings.length > 0) {
+        setScenePromptWarnings((prev) => new Map(prev).set(scene.id, data.promptWarnings));
+      } else {
+        // Clear warnings if none
+        setScenePromptWarnings((prev) => {
+          const newMap = new Map(prev);
+          newMap.delete(scene.id);
+          return newMap;
+        });
+      }
+
       // Update local state immediately
       setSceneImages((prev) => new Map(prev).set(scene.id, imageUrl));
-      
-      // Notify parent to persist the image URL in the storyboard for the current aspect ratio
+
+      // Notify parent to persist the image URL and version in the storyboard
       if (onSceneImageGenerated) {
-        onSceneImageGenerated(scene.id, imageUrl, aspectRatio);
+        onSceneImageGenerated(scene.id, imageUrl, aspectRatio, newVersion);
       }
-      
+
       return imageUrl;
     } catch (error) {
       console.error("Error generating image:", error);
@@ -180,28 +312,169 @@ export function StoryboardViewer({
     }
   };
 
+  // Generate image for an individual shot within a scene
+  const handleGenerateShotImage = async (sceneId: string, shot: Shot, promptOverride?: string): Promise<string | null> => {
+    const apiKey = getApiKeyForProvider(settings);
+    if (!apiKey && !isServerManagedImageProvider) return null;
+
+    setGeneratingShots((prev) => new Set(prev).add(shot.id));
+
+    try {
+      const promptToUse = promptOverride || shot.imagePrompt;
+      const response = await fetch(`${API_BASE}/api/vsl/generate-image`, {
+        method: "POST",
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          prompt: promptToUse,
+          provider: settings.imageProvider,
+          apiKey,
+          aspectRatio,
+          characterProfiles: (settings.characterProfiles || []).filter(c => c.isActive !== false),
+          visualConsistency: settings.visualConsistency || null,
+          characterPhysicalDescription,
+          visualStyle,
+          clientId,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to generate shot image");
+
+      const data = await response.json();
+      const imageUrl = data.imageUrl;
+
+      // Create version entry for shot history
+      let newVersion: ImageVersion | undefined;
+      if (data.version) {
+        newVersion = {
+          id: data.version.id,
+          imageUrl: data.version.imageUrl,
+          prompt: data.version.prompt,
+          aspectRatio: data.version.aspectRatio,
+          provider: data.version.provider,
+          generatedAt: data.version.generatedAt,
+          isFavorite: false,
+          isSelected: true,
+        };
+
+        setShotImageHistory((prev) => {
+          const history = prev.get(shot.id) || [];
+          const updatedHistory = history.map(v => ({ ...v, isSelected: false }));
+          return new Map(prev).set(shot.id, [...updatedHistory, newVersion!]);
+        });
+      }
+
+      // Update local shot image state
+      setShotImages((prev) => new Map(prev).set(shot.id, imageUrl));
+
+      // Notify parent to persist (pass version for history tracking)
+      if (onShotImageGenerated) {
+        onShotImageGenerated(sceneId, shot.id, imageUrl, aspectRatio, newVersion);
+      }
+
+      return imageUrl;
+    } catch (error) {
+      console.error("Error generating shot image:", error);
+      return null;
+    } finally {
+      setGeneratingShots((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(shot.id);
+        return newSet;
+      });
+    }
+  };
+
   const handleGenerateAllImages = async (forceRegenerate: boolean = false) => {
     if (!storyboard) return;
-    
+
     setIsGeneratingAll(true);
-    
+
     try {
-      // Get all scenes, optionally filtering to only those without images for current aspect ratio
+      // Build a list of all generation tasks: hero images + individual shots
+      type ImageTask = {
+        type: "hero";
+        scene: Scene;
+      } | {
+        type: "shot";
+        scene: Scene;
+        shot: Shot;
+      };
+
+      const tasks: ImageTask[] = [];
       const allScenes = storyboard.flatMap((section) => section.scenes);
-      const scenesToGenerate = forceRegenerate 
-        ? allScenes 
-        : allScenes.filter((scene) => {
-            // Check if scene has an image for the current aspect ratio
-            const effectiveUrl = getEffectiveImageUrl(scene);
-            return !effectiveUrl && !sceneImages.has(scene.id);
-          });
-      
-      // Generate images sequentially to avoid rate limits
-      for (const scene of scenesToGenerate) {
-        await handleGenerateImage(scene);
+
+      for (const scene of allScenes) {
+        // Always generate hero image for every scene
+        const heroUrl = getEffectiveImageUrl(scene);
+        const hasHeroImage = !!heroUrl || sceneImages.has(scene.id);
+        if (forceRegenerate || !hasHeroImage) {
+          tasks.push({ type: "hero", scene });
+        }
+
+        // Also generate shot images if scene has shots
+        if (scene.shots && scene.shots.length > 0) {
+          for (const shot of scene.shots) {
+            const shotUrl = shotImages.get(shot.id) || (aspectRatio === "landscape" ? shot.imageUrl : shot.imageUrlOverrides?.[aspectRatio]);
+            const hasShotImage = !!shotUrl;
+            if (forceRegenerate || !hasShotImage) {
+              tasks.push({ type: "shot", scene, shot });
+            }
+          }
+        }
+      }
+
+      // Generate images in parallel batches of 3
+      const batchSize = 3;
+      for (let i = 0; i < tasks.length; i += batchSize) {
+        const batch = tasks.slice(i, i + batchSize);
+        await Promise.allSettled(batch.map((task) => {
+          if (task.type === "hero") {
+            return handleGenerateImage(task.scene);
+          } else {
+            return handleGenerateShotImage(task.scene.id, task.shot);
+          }
+        }));
       }
     } finally {
       setIsGeneratingAll(false);
+    }
+  };
+
+  // Handle selecting a version from image history
+  const handleImageHistorySelect = (sceneId: string, version: ImageVersion) => {
+    // Update local state with selected version's image
+    setSceneImages((prev) => new Map(prev).set(sceneId, version.imageUrl));
+
+    // Update history to mark this version as selected
+    setSceneImageHistory((prev) => {
+      const history = prev.get(sceneId) || [];
+      const updatedHistory = history.map(v => ({
+        ...v,
+        isSelected: v.id === version.id,
+      }));
+      return new Map(prev).set(sceneId, updatedHistory);
+    });
+
+    // Persist to parent (pass updated version with isSelected: true)
+    if (onSceneImageGenerated) {
+      const selectedVersion = { ...version, isSelected: true };
+      onSceneImageGenerated(sceneId, version.imageUrl, version.aspectRatio as AspectRatio, selectedVersion);
+    }
+  };
+
+  // Handle selecting a version from shot image history
+  const handleShotImageHistorySelect = (sceneId: string, shotId: string, version: ImageVersion) => {
+    setShotImages((prev) => new Map(prev).set(shotId, version.imageUrl));
+
+    setShotImageHistory((prev) => {
+      const history = prev.get(shotId) || [];
+      const updatedHistory = history.map(v => ({ ...v, isSelected: v.id === version.id }));
+      return new Map(prev).set(shotId, updatedHistory);
+    });
+
+    if (onShotImageGenerated) {
+      const selectedVersion = { ...version, isSelected: true };
+      onShotImageGenerated(sceneId, shotId, version.imageUrl, version.aspectRatio as AspectRatio, selectedVersion);
     }
   };
 
@@ -215,12 +488,140 @@ export function StoryboardViewer({
         return settings.stabilityApiKey;
       case "replicate":
         return settings.replicateApiKey;
+      case "ideogram":
+        return settings.ideogramApiKey;
+      case "gemini":
+        return undefined;
       default:
         return undefined;
     }
   };
 
-  const hasApiKey = Boolean(getApiKeyForProvider(settings));
+  const getVideoApiKeyForProvider = (settings: Settings): string | undefined => {
+    switch (settings.videoProvider || "runway") {
+      case "runway":
+        return settings.runwayApiKey;
+      case "kling":
+        return settings.klingApiKey;
+      case "luma":
+        return settings.lumaApiKey;
+      case "veo":
+        return "";
+      default:
+        return undefined;
+    }
+  };
+
+  const hasApiKey = isServerManagedImageProvider || Boolean(getApiKeyForProvider(settings));
+  const isServerManagedVideoProvider = (settings.videoProvider || "runway") === "veo";
+  const hasVideoApiKey = isServerManagedVideoProvider || Boolean(getVideoApiKeyForProvider(settings));
+
+  const handleGenerateVideo = async (scene: Scene): Promise<string | null> => {
+    const apiKey = getVideoApiKeyForProvider(settings);
+    if (!apiKey && !isServerManagedVideoProvider) {
+      console.error("No API key configured for video generation");
+      return null;
+    }
+
+    const imageUrl = sceneImages.get(scene.id) || getEffectiveImageUrl(scene);
+    if (!imageUrl) {
+      console.error("No image available to generate video from");
+      return null;
+    }
+
+    setGeneratingVideos((prev) => new Set(prev).add(scene.id));
+
+    try {
+      const response = await fetch(`${API_BASE}/api/vsl/generate-video`, {
+        method: "POST",
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          imageUrl,
+          prompt: `${scene.cameraMovement}. ${scene.visualDescription.slice(0, 100)}`,
+          provider: settings.videoProvider || "runway",
+          apiKey,
+          aspectRatio,
+          duration: scene.duration,
+        }),
+      });
+
+      // Handle SSE stream
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let videoUrl: string | null = null;
+
+      if (reader) {
+        let buffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.type === "complete" && data.videoUrl) {
+                  videoUrl = data.videoUrl;
+                } else if (data.type === "error") {
+                  throw new Error(data.error);
+                }
+              } catch (e) {
+                // Ignore parse errors for partial data
+              }
+            }
+          }
+        }
+      }
+
+      if (videoUrl) {
+        // Update local state
+        setSceneVideos((prev) => new Map(prev).set(scene.id, videoUrl!));
+
+        // Notify parent to persist
+        if (onSceneVideoGenerated) {
+          onSceneVideoGenerated(scene.id, videoUrl, aspectRatio);
+        }
+      }
+
+      return videoUrl;
+    } catch (error) {
+      console.error("Error generating video:", error);
+      return null;
+    } finally {
+      setGeneratingVideos((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(scene.id);
+        return newSet;
+      });
+    }
+  };
+
+  const handleGenerateAllVideos = async () => {
+    if (!storyboard) return;
+
+    setIsGeneratingAllVideos(true);
+
+    try {
+      // Get scenes that have images but no videos
+      const allScenes = storyboard.flatMap((section) => section.scenes);
+      const scenesToGenerate = allScenes.filter((scene) => {
+        const hasImage = sceneImages.has(scene.id) || getEffectiveImageUrl(scene);
+        const hasVideo = sceneVideos.has(scene.id) || getEffectiveVideoUrl(scene);
+        return hasImage && !hasVideo;
+      });
+
+      // Generate videos sequentially to avoid rate limits
+      for (const scene of scenesToGenerate) {
+        await handleGenerateVideo(scene);
+      }
+    } finally {
+      setIsGeneratingAllVideos(false);
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -243,37 +644,63 @@ export function StoryboardViewer({
         </Badge>
       </div>
 
-      {/* Generate Storyboard Button */}
+      {/* Generate Story / Storyboard Buttons */}
       {!storyboard && (
         <Card className="animated-border">
           <CardContent className="py-8">
             <div className="flex flex-col items-center gap-4 text-center">
-              <h3 className="text-lg font-semibold">Ready to Create Your Storyboard</h3>
+              <h3 className="text-lg font-semibold">Ready to Create Your Story</h3>
               <p className="text-muted-foreground max-w-md">
-                {isVSL 
+                {onGenerateStory && hasElements
+                  ? "Generate a complete character-driven story with scenes, dialog, and visual direction — all created together for a coherent narrative."
+                  : isVSL
                   ? "We'll break down your script into visual scenes with shot types, camera movements, dialog, and timing for each scene."
-                  : "We'll create a 12-panel cinematic storyboard with disruption, escalation, payoff, and emotional resolution."
+                  : "We'll create a cinematic storyboard with disruption, escalation, payoff, and emotional resolution."
                 }
               </p>
-              <Button
-                onClick={onGenerateStoryboard}
-                disabled={isGenerating}
-                size="lg"
-                className="mt-2"
-                data-testid="button-generate-storyboard"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Creating Storyboard...
-                  </>
-                ) : (
-                  <>
-                    <Layout className="mr-2 h-5 w-5" />
-                    Generate {visualStyleLabels[visualStyle] || visualStyle} Storyboard
-                  </>
+              <div className="flex flex-col sm:flex-row gap-3 mt-2">
+                {onGenerateStory && hasElements && (
+                  <Button
+                    onClick={onGenerateStory}
+                    disabled={isGenerating}
+                    size="lg"
+                    data-testid="button-generate-story"
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                        Creating Story...
+                      </>
+                    ) : (
+                      <>
+                        <Film className="mr-2 h-5 w-5" />
+                        Generate Story (Recommended)
+                      </>
+                    )}
+                  </Button>
                 )}
-              </Button>
+                {script && (
+                  <Button
+                    onClick={onGenerateStoryboard}
+                    disabled={isGenerating}
+                    size="lg"
+                    variant={onGenerateStory && hasElements ? "outline" : "default"}
+                    data-testid="button-generate-storyboard"
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                        Creating Storyboard...
+                      </>
+                    ) : (
+                      <>
+                        <Layout className="mr-2 h-5 w-5" />
+                        Generate from Script (Legacy)
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -390,6 +817,26 @@ export function StoryboardViewer({
                   </Button>
                 </>
               )}
+              {hasVideoApiKey && (
+                <Button
+                  variant="outline"
+                  onClick={handleGenerateAllVideos}
+                  disabled={generatingVideos.size > 0 || isGeneratingAllVideos || isGeneratingAll}
+                  data-testid="button-generate-all-videos"
+                >
+                  {isGeneratingAllVideos ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Generating Videos...
+                    </>
+                  ) : (
+                    <>
+                      <Film className="mr-2 h-4 w-4" />
+                      Generate Videos
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -434,15 +881,29 @@ export function StoryboardViewer({
                       key={scene.id}
                       scene={scene}
                       imageUrl={sceneImages.get(scene.id)}
+                      videoUrl={sceneVideos.get(scene.id)}
                       isGeneratingImage={generatingImages.has(scene.id)}
+                      isGeneratingVideo={generatingVideos.has(scene.id)}
                       onGenerateImage={() => handleGenerateImage(scene)}
+                      onGenerateVideo={() => handleGenerateVideo(scene)}
                       hasApiKey={hasApiKey}
+                      hasVideoApiKey={hasVideoApiKey}
                       onPromptEdit={onScenePromptEdit ? (newPrompt, isOverride) => onScenePromptEdit(scene.id, newPrompt, isOverride, aspectRatio) : undefined}
                       onFramingChange={onSceneFramingChange ? (framing) => onSceneFramingChange(scene.id, framing) : undefined}
                       characterProfiles={settings.characterProfiles}
                       aspectRatio={aspectRatio}
                       referenceImages={referenceImages}
                       projectId={projectId}
+                      imageHistory={sceneImageHistory.get(scene.id) || []}
+                      onImageHistorySelect={(version) => handleImageHistorySelect(scene.id, version)}
+                      promptWarnings={scenePromptWarnings.get(scene.id) || []}
+                      shotImageUrls={shotImages}
+                      generatingShotIds={generatingShots}
+                      onGenerateShotImage={(shot, promptOverride) => handleGenerateShotImage(scene.id, shot, promptOverride)}
+                      onShotPromptEdit={onShotPromptEdit ? (shotId, newPrompt) => onShotPromptEdit(scene.id, shotId, newPrompt) : undefined}
+                      shotImageHistory={shotImageHistory}
+                      onShotImageHistorySelect={(shotId, version) => handleShotImageHistorySelect(scene.id, shotId, version)}
+                      characterPhysicalDescription={characterPhysicalDescription}
                     />
                   ))}
                 </div>

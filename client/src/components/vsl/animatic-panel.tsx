@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
+import { API_BASE, buildHeaders } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +18,7 @@ import {
   VolumeX,
   RefreshCw,
 } from "lucide-react";
-import type { StoryboardSection, Scene, Settings, AspectRatio } from "@shared/schema";
+import type { StoryboardSection, Scene, Shot, Settings, AspectRatio } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 
 // Helper function to preview cleaned dialog text (mirrors backend logic)
@@ -71,10 +72,6 @@ export function AnimaticPanel({
   const allScenes = storyboard?.flatMap(section => section.scenes) || [];
   const scenesWithVoice = allScenes.filter(scene => scene.voiceUrl);
   const scenesWithSpeakableText = allScenes.filter(scene => cleanDialogPreview(scene.dialog).length > 0);
-  const scenesWithImages = allScenes.filter(scene => {
-    if (aspectRatio === "landscape") return !!scene.imageUrl;
-    return !!scene.imageUrlOverrides?.[aspectRatio];
-  });
 
   const hasElevenLabsKey = !!settings.elevenLabsApiKey && settings.elevenLabsApiKey.length > 10;
 
@@ -84,6 +81,81 @@ export function AnimaticPanel({
     }
     return scene.imageUrlOverrides?.[aspectRatio];
   }, [aspectRatio]);
+
+  const getEffectiveShotImageUrl = useCallback((shot: Shot): string | undefined => {
+    if (aspectRatio === "landscape") {
+      return shot.imageUrl;
+    }
+    return shot.imageUrlOverrides?.[aspectRatio];
+  }, [aspectRatio]);
+
+  // Build the full list of animatic frames: if a scene has shots with images, use those;
+  // otherwise fall back to the scene's hero image. This ensures shots are included
+  // as individual frames with their own durations in the animatic.
+  interface AnimaticFrame {
+    imageUrl: string;
+    voiceUrl?: string;
+    duration: number;
+    label: string; // for display (e.g. "Scene 1" or "Scene 1 - Shot 2")
+  }
+
+  const animaticFrames: AnimaticFrame[] = useMemo(() => {
+    const frames: AnimaticFrame[] = [];
+    for (const scene of allScenes) {
+      if (scene.shots && scene.shots.length > 0) {
+        // Check if any shots have images
+        const shotsWithImages = scene.shots.filter(shot => getEffectiveShotImageUrl(shot));
+        if (shotsWithImages.length > 0) {
+          // Use individual shots as frames
+          let voiceAssigned = false;
+          for (const shot of scene.shots) {
+            const shotImageUrl = getEffectiveShotImageUrl(shot);
+            if (shotImageUrl) {
+              frames.push({
+                imageUrl: shotImageUrl,
+                // Voice goes on the first shot that has an image
+                voiceUrl: !voiceAssigned ? scene.voiceUrl : undefined,
+                duration: shot.duration || scene.duration / scene.shots.length,
+                label: `Scene ${scene.sceneNumber} - Shot ${shot.shotNumber}`,
+              });
+              if (scene.voiceUrl) voiceAssigned = true;
+            }
+          }
+        } else {
+          // Shots exist but none have images — fall back to scene hero
+          const heroUrl = getEffectiveImageUrl(scene);
+          if (heroUrl) {
+            frames.push({
+              imageUrl: heroUrl,
+              voiceUrl: scene.voiceUrl,
+              duration: scene.duration,
+              label: `Scene ${scene.sceneNumber}`,
+            });
+          }
+        }
+      } else {
+        // No shots — use scene hero image
+        const heroUrl = getEffectiveImageUrl(scene);
+        if (heroUrl) {
+          frames.push({
+            imageUrl: heroUrl,
+            voiceUrl: scene.voiceUrl,
+            duration: scene.duration,
+            label: `Scene ${scene.sceneNumber}`,
+          });
+        }
+      }
+    }
+    return frames;
+  }, [allScenes, getEffectiveImageUrl, getEffectiveShotImageUrl]);
+
+  const scenesWithImages = allScenes.filter(scene => {
+    // A scene "has images" if it has a hero image OR any shots with images
+    if (scene.shots && scene.shots.length > 0) {
+      if (scene.shots.some(shot => getEffectiveShotImageUrl(shot))) return true;
+    }
+    return !!getEffectiveImageUrl(scene);
+  });
 
   const generateVoiceForScene = async (scene: Scene): Promise<string | null> => {
     const cleanedDialog = cleanDialogPreview(scene.dialog);
@@ -145,8 +217,8 @@ export function AnimaticPanel({
   };
 
   const generateAnimatic = async () => {
-    if (scenesWithImages.length === 0) {
-      setError("No scenes with images found. Generate images first.");
+    if (animaticFrames.length === 0) {
+      setError("No scenes or shots with images found. Generate images first.");
       return;
     }
 
@@ -156,18 +228,17 @@ export function AnimaticPanel({
     setVideoProgress({ step: "Starting...", current: 0, total: 0, detail: "Initializing video generation" });
 
     try {
-      const scenesData = scenesWithImages.map(scene => ({
-        imageUrl: getEffectiveImageUrl(scene),
-        voiceUrl: scene.voiceUrl,
-        duration: scene.duration,
+      // Use animaticFrames which includes both scene hero images and individual shots
+      const scenesData = animaticFrames.map(frame => ({
+        imageUrl: frame.imageUrl,
+        voiceUrl: frame.voiceUrl,
+        duration: frame.duration,
       }));
 
       // Use fetch with streaming for SSE
-      const response = await fetch("/api/vsl/generate-animatic", {
+      const response = await fetch(`${API_BASE}/api/vsl/generate-animatic`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: await buildHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           scenes: scenesData,
           aspectRatio,
@@ -367,16 +438,16 @@ export function AnimaticPanel({
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Scenes with images:</span>
+              <span className="text-muted-foreground">Frames with images:</span>
               <Badge variant="secondary">
-                {scenesWithImages.length} / {allScenes.length}
+                {animaticFrames.length} frames ({scenesWithImages.length} scenes)
               </Badge>
             </div>
 
             <Button
               className="w-full"
               onClick={generateAnimatic}
-              disabled={isGeneratingVideo || scenesWithImages.length === 0}
+              disabled={isGeneratingVideo || animaticFrames.length === 0}
               data-testid="button-generate-animatic"
             >
               {isGeneratingVideo ? (

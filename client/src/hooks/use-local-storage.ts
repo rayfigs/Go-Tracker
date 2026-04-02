@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useCallback } from "react";
 
 export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
   const [storedValue, setStoredValue] = useState<T>(() => {
@@ -11,13 +11,20 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
     }
   });
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(key, JSON.stringify(storedValue));
-    } catch (error) {
-      console.error("Error writing to localStorage:", error);
-    }
-  }, [key, storedValue]);
+  // Write to localStorage synchronously inside setValue, not in useEffect.
+  // This eliminates every race condition (HMR, StrictMode double-mount,
+  // unmount-before-effect-runs) that previously caused API key loss.
+  const setValue = useCallback((value: T | ((prev: T) => T)) => {
+    setStoredValue((prev) => {
+      const nextValue = value instanceof Function ? value(prev) : value;
+      try {
+        window.localStorage.setItem(key, JSON.stringify(nextValue));
+      } catch (error) {
+        console.error("Error writing to localStorage:", error);
+      }
+      return nextValue;
+    });
+  }, [key]);
 
-  return [storedValue, setStoredValue];
+  return [storedValue, setValue];
 }

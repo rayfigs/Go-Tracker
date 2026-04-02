@@ -7,37 +7,71 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off, Move, ZoomIn, Layers } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Loader2, ImageIcon, Camera, Clock, Video, MessageSquare, Pencil, Check, X, Wand2, Sparkles, Link2, Link2Off, Move, ZoomIn, Layers, History, Star, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Scene, CharacterProfile, AspectRatio, ReferenceImage, ImageFraming, ImagePromptOverrides } from "@shared/schema";
+import type { Scene, Shot, CharacterProfile, AspectRatio, ReferenceImage, ImageFraming, ImagePromptOverrides, ImageVersion } from "@shared/schema";
 
 interface SceneCardProps {
   scene: Scene;
   imageUrl?: string;
+  videoUrl?: string;
   isGeneratingImage: boolean;
+  isGeneratingVideo?: boolean;
   onGenerateImage: () => void;
+  onGenerateVideo?: () => void;
   hasApiKey: boolean;
+  hasVideoApiKey?: boolean;
   onPromptEdit?: (newPrompt: string, isOverride?: boolean) => void;
   onFramingChange?: (framing: ImageFraming) => void;
   characterProfiles?: CharacterProfile[];
   aspectRatio?: AspectRatio;
   referenceImages?: ReferenceImage[];
   projectId?: string;
+  // Image history for version tracking
+  imageHistory?: ImageVersion[];
+  onImageHistorySelect?: (version: ImageVersion) => void;
+  onImageHistoryAdd?: (version: ImageVersion) => void;
+  // Prompt warnings from last generation
+  promptWarnings?: string[];
+  // Shot-level image generation
+  shotImageUrls?: Map<string, string>; // shotId → imageUrl for current aspect ratio
+  generatingShotIds?: Set<string>;     // shotIds currently generating
+  onGenerateShotImage?: (shot: Shot, promptOverride?: string) => void;
+  onShotPromptEdit?: (shotId: string, newPrompt: string) => void;
+  shotImageHistory?: Map<string, ImageVersion[]>; // shotId → versions
+  onShotImageHistorySelect?: (shotId: string, version: ImageVersion) => void;
+  characterPhysicalDescription?: string; // From Storyfinding — injected into refine requests
 }
 
 export function SceneCard({
   scene,
   imageUrl,
+  videoUrl,
   isGeneratingImage,
+  isGeneratingVideo = false,
   onGenerateImage,
+  onGenerateVideo,
   hasApiKey,
+  hasVideoApiKey = false,
   onPromptEdit,
   onFramingChange,
   characterProfiles,
   aspectRatio = "landscape",
   referenceImages = [],
   projectId,
+  imageHistory = [],
+  onImageHistorySelect,
+  onImageHistoryAdd,
+  promptWarnings = [],
+  shotImageUrls = new Map(),
+  generatingShotIds = new Set(),
+  onGenerateShotImage,
+  onShotPromptEdit,
+  shotImageHistory = new Map(),
+  onShotImageHistorySelect,
+  characterPhysicalDescription,
 }: SceneCardProps) {
   const { toast } = useToast();
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
@@ -46,6 +80,7 @@ export function SceneCard({
   const [showAiFeedback, setShowAiFeedback] = useState(false);
   const [isLinkingRef, setIsLinkingRef] = useState(false);
   const [showFramingControls, setShowFramingControls] = useState(false);
+  const [showImageHistory, setShowImageHistory] = useState(false);
   const [localFraming, setLocalFraming] = useState<ImageFraming>(
     scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 }
   );
@@ -64,11 +99,38 @@ export function SceneCard({
     return Boolean(scene.imagePromptOverrides?.[aspectRatio]);
   }, [scene.imagePromptOverrides, aspectRatio]);
 
-  const [editedPrompt, setEditedPrompt] = useState(effectivePrompt);
+  // Shot carousel state: -1 = hero frame (scene-level), 0+ = shot index
+  const hasShots = Boolean(scene.shots && scene.shots.length > 1);
+  const [currentShotIndex, setCurrentShotIndex] = useState(-1);
+  const totalSlides = hasShots ? (scene.shots!.length + 1) : 1;
+  const currentShot = hasShots && currentShotIndex >= 0 ? scene.shots![currentShotIndex] : null;
+
+  // Filter history for current aspect ratio — shot-aware
+  const historyForAspectRatio = useMemo(() => {
+    if (currentShot) {
+      const shotHistory = shotImageHistory.get(currentShot.id) || [];
+      return shotHistory.filter(v => v.aspectRatio === aspectRatio);
+    }
+    return imageHistory.filter(v => v.aspectRatio === aspectRatio);
+  }, [imageHistory, shotImageHistory, aspectRatio, currentShot]);
+
+  const currentSlideImageUrl = currentShot
+    ? (shotImageUrls.get(currentShot.id) || currentShot.imageUrl)
+    : imageUrl;
+
+  const currentSlidePrompt = currentShot ? currentShot.imagePrompt : effectivePrompt;
+
+  const isCurrentShotGenerating = currentShot
+    ? generatingShotIds.has(currentShot.id)
+    : isGeneratingImage;
+
+  const [editedPrompt, setEditedPrompt] = useState(currentSlidePrompt);
 
   useEffect(() => {
-    setEditedPrompt(effectivePrompt);
-  }, [effectivePrompt]);
+    setEditedPrompt(currentSlidePrompt);
+    setIsEditingPrompt(false);
+    setShowAiFeedback(false);
+  }, [currentSlidePrompt, currentShotIndex]);
 
   useEffect(() => {
     setLocalFraming(scene.imageFraming || { focalPointX: 50, focalPointY: 50, zoom: 100 });
@@ -115,7 +177,11 @@ export function SceneCard({
   const isEditingOverride = aspectRatio !== "landscape";
 
   const handleSavePrompt = () => {
-    if (onPromptEdit && editedPrompt !== effectivePrompt) {
+    if (currentShot && onShotPromptEdit) {
+      if (editedPrompt !== currentShot.imagePrompt) {
+        onShotPromptEdit(currentShot.id, editedPrompt);
+      }
+    } else if (onPromptEdit && editedPrompt !== effectivePrompt) {
       onPromptEdit(editedPrompt, isEditingOverride);
     }
     setIsEditingPrompt(false);
@@ -126,31 +192,95 @@ export function SceneCard({
     setIsEditingPrompt(false);
   };
 
+  const [applyToAllShots, setApplyToAllShots] = useState(false);
+
   const handleAiRefine = async () => {
-    if (!aiFeedback.trim() || !onPromptEdit) return;
-    
+    if (!aiFeedback.trim()) return;
+    if (!currentShot && !onPromptEdit) return;
+    if (currentShot && !onShotPromptEdit) return;
+
     setIsRefiningPrompt(true);
     try {
+      // Build sequence context for multi-shot scenes
+      let siblingShots: Array<{ shotNumber: number; prompt: string; imageUrl?: string; isCurrent: boolean }> | undefined;
+      let revisionHistory: Array<{ prompt: string; imageUrl?: string }> | undefined;
+
+      if (currentShot && hasShots && scene.shots) {
+        siblingShots = scene.shots.map((shot, idx) => ({
+          shotNumber: idx + 1,
+          prompt: shot.imagePrompt,
+          imageUrl: shotImageUrls.get(shot.id) || shot.imageUrl || undefined,
+          isCurrent: shot.id === currentShot.id,
+        }));
+
+        // Include revision history for this specific shot
+        const shotHistory = shotImageHistory.get(currentShot.id) || [];
+        if (shotHistory.length > 0) {
+          revisionHistory = shotHistory.map(v => ({
+            prompt: v.prompt,
+            imageUrl: v.imageUrl,
+          }));
+        }
+      }
+
       const response = await apiRequest("POST", "/api/vsl/refine-prompt", {
-        currentPrompt: effectivePrompt,
+        currentPrompt: currentSlidePrompt,
         feedback: aiFeedback,
         characterProfiles: characterProfiles || [],
-        imageUrl: imageUrl,
+        imageUrl: currentSlideImageUrl,
         aspectRatio: aspectRatio,
-      });
+        siblingShots,
+        revisionHistory,
+        applyToSiblings: applyToAllShots && hasShots,
+        originalDescription: currentShot?.visualDescription || scene.visualDescription,
+        shotType: currentShot?.shotType || scene.shotType,
+        cameraMovement: currentShot?.cameraMovement || scene.cameraMovement,
+        characterPhysicalDescription,
+      }, 60000);
       const data = await response.json();
-      if (data.refinedPrompt) {
-        onPromptEdit(data.refinedPrompt, isEditingOverride);
-        setEditedPrompt(data.refinedPrompt);
-        setAiFeedback("");
-        setShowAiFeedback(false);
+
+      if (applyToAllShots && data.siblingPrompts && scene.shots && onShotPromptEdit) {
+        // Apply refined prompts to ALL shots and auto-regenerate each
+        for (const sp of data.siblingPrompts) {
+          const targetShot = scene.shots[sp.shotNumber - 1];
+          if (targetShot) {
+            onShotPromptEdit(targetShot.id, sp.refinedPrompt);
+            if (onGenerateShotImage) {
+              onGenerateShotImage(targetShot, sp.refinedPrompt);
+            }
+          }
+        }
+        // Update local display for current shot
+        const currentShotData = data.siblingPrompts.find((sp: any) =>
+          scene.shots![sp.shotNumber - 1]?.id === currentShot!.id
+        );
+        if (currentShotData) {
+          setEditedPrompt(currentShotData.refinedPrompt);
+        }
         toast({
-          title: isEditingOverride ? `${aspectRatio.charAt(0).toUpperCase() + aspectRatio.slice(1)} Override Saved` : "Prompt Updated",
-          description: isEditingOverride 
-            ? `The ${aspectRatio} prompt has been saved as an override.`
-            : "The image prompt has been refined based on your feedback.",
+          title: "Regenerating All Shots",
+          description: `Applied corrections to ${data.siblingPrompts.length} shots and started generation.`,
+        });
+      } else if (data.refinedPrompt) {
+        if (currentShot && onShotPromptEdit) {
+          onShotPromptEdit(currentShot.id, data.refinedPrompt);
+          // Auto-regenerate with the refined prompt
+          if (onGenerateShotImage) {
+            onGenerateShotImage(currentShot, data.refinedPrompt);
+          }
+        } else if (onPromptEdit) {
+          onPromptEdit(data.refinedPrompt, isEditingOverride);
+          // Auto-regenerate hero image with refined prompt
+          onGenerateImage();
+        }
+        setEditedPrompt(data.refinedPrompt);
+        toast({
+          title: "Regenerating with Refined Prompt",
+          description: "Prompt updated and new image generation started.",
         });
       }
+      setAiFeedback("");
+      setShowAiFeedback(false);
     } catch (error) {
       console.error("Failed to refine prompt:", error);
       toast({
@@ -253,6 +383,81 @@ export function SceneCard({
                 </PopoverContent>
               </Popover>
             )}
+            {/* Image History Button */}
+            {historyForAspectRatio.length > 0 && (onImageHistorySelect || (currentShot && onShotImageHistorySelect)) && (
+              <Popover open={showImageHistory} onOpenChange={setShowImageHistory}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Image history"
+                    data-testid={`button-image-history-${scene.id}`}
+                  >
+                    <History className="h-3 w-3" />
+                    <span className="ml-1 text-xs">{historyForAspectRatio.length}</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80 p-3" align="end">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium">Image Versions ({aspectRatio})</p>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {historyForAspectRatio.length} saved
+                      </Badge>
+                    </div>
+                    <ScrollArea className="h-[200px]">
+                      <div className="grid grid-cols-3 gap-2 pr-2">
+                        {historyForAspectRatio.map((version, idx) => (
+                          <div
+                            key={version.id}
+                            className={`relative group cursor-pointer rounded overflow-hidden border-2 transition-all ${
+                              version.imageUrl === currentSlideImageUrl
+                                ? "border-primary"
+                                : "border-transparent hover:border-primary/50"
+                            }`}
+                            onClick={() => {
+                              if (currentShot && onShotImageHistorySelect) {
+                                onShotImageHistorySelect(currentShot.id, version);
+                              } else if (onImageHistorySelect) {
+                                onImageHistorySelect(version);
+                              }
+                              setShowImageHistory(false);
+                              toast({
+                                title: "Image Restored",
+                                description: `Restored version from ${new Date(version.generatedAt).toLocaleTimeString()}`,
+                              });
+                            }}
+                          >
+                            <img
+                              src={version.imageUrl}
+                              alt={`Version ${idx + 1}`}
+                              className="w-full aspect-square object-cover"
+                            />
+                            {version.imageUrl === currentSlideImageUrl && (
+                              <Badge
+                                variant="default"
+                                className="absolute top-1 right-1 text-[8px] px-1 py-0"
+                              >
+                                Active
+                              </Badge>
+                            )}
+                            {version.isFavorite && (
+                              <Star className="absolute top-1 left-1 h-3 w-3 text-yellow-500 fill-yellow-500" />
+                            )}
+                            <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-[8px] text-white p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              {new Date(version.generatedAt).toLocaleTimeString()}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                    <p className="text-[10px] text-muted-foreground">
+                      Click to restore a previous version
+                    </p>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
             <Badge variant="secondary" className="text-xs">
               <Clock className="mr-1 h-3 w-3" />
               {scene.duration}s
@@ -261,17 +466,85 @@ export function SceneCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* Image Area */}
+        {/* Image/Video Area with Shot Carousel */}
         <div className={`bg-muted rounded-lg flex items-center justify-center relative overflow-hidden ${
-          aspectRatio === "portrait" ? "aspect-[9/16]" : 
-          aspectRatio === "square" ? "aspect-square" : 
+          aspectRatio === "portrait" ? "aspect-[9/16]" :
+          aspectRatio === "square" ? "aspect-square" :
           "aspect-video"
         }`}>
-          {imageUrl ? (
+          {/* Carousel navigation arrows */}
+          {hasShots && (
+            <>
+              <button
+                className="absolute left-1 top-1/2 -translate-y-1/2 z-10 bg-background/80 hover:bg-background rounded-full p-1 transition-opacity"
+                onClick={() => setCurrentShotIndex((prev) => prev <= -1 ? totalSlides - 2 : prev - 1)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                className="absolute right-1 top-1/2 -translate-y-1/2 z-10 bg-background/80 hover:bg-background rounded-full p-1 transition-opacity"
+                onClick={() => setCurrentShotIndex((prev) => prev >= totalSlides - 2 ? -1 : prev + 1)}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              {/* Shot indicator */}
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1">
+                <Badge
+                  variant={currentShotIndex === -1 ? "default" : "secondary"}
+                  className="text-[9px] px-1.5 py-0 cursor-pointer"
+                  onClick={() => setCurrentShotIndex(-1)}
+                >
+                  Hero
+                </Badge>
+                {scene.shots!.map((shot, i) => (
+                  <Badge
+                    key={shot.id}
+                    variant={currentShotIndex === i ? "default" : "secondary"}
+                    className="text-[9px] px-1.5 py-0 cursor-pointer"
+                    onClick={() => setCurrentShotIndex(i)}
+                  >
+                    {shot.duration}s
+                  </Badge>
+                ))}
+              </div>
+            </>
+          )}
+
+          {videoUrl && currentShotIndex === -1 ? (
+            <>
+              <video
+                src={videoUrl}
+                className="absolute inset-0 w-full h-full object-cover"
+                loop
+                muted
+                autoPlay
+                playsInline
+              />
+              <Badge
+                variant="secondary"
+                className="absolute top-2 left-2 text-[10px] bg-background/80"
+              >
+                <Video className="h-3 w-3 mr-1" />
+                Video
+              </Badge>
+              {onFramingChange && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="absolute top-2 right-2 opacity-70 hover:opacity-100"
+                  onClick={() => setShowFramingControls(!showFramingControls)}
+                  title="Adjust framing"
+                  data-testid={`button-framing-${scene.id}`}
+                >
+                  <Move className="h-3 w-3" />
+                </Button>
+              )}
+            </>
+          ) : currentSlideImageUrl ? (
             <>
               <img
-                src={imageUrl}
-                alt={`Scene ${scene.sceneNumber}`}
+                src={currentSlideImageUrl}
+                alt={currentShot ? `Shot ${currentShot.shotNumber}` : `Scene ${scene.sceneNumber}`}
                 className="absolute inset-0 w-full h-full"
                 style={{
                   objectFit: localFraming.zoom < 100 ? 'contain' : 'cover',
@@ -281,7 +554,16 @@ export function SceneCard({
                   backgroundColor: 'black',
                 }}
               />
-              {onFramingChange && (
+              {/* Shot label overlay */}
+              {currentShot && (
+                <Badge
+                  variant="secondary"
+                  className="absolute top-2 left-2 text-[10px] bg-background/80"
+                >
+                  Shot {currentShot.shotNumber} · {currentShot.shotType}
+                </Badge>
+              )}
+              {onFramingChange && currentShotIndex === -1 && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -297,15 +579,24 @@ export function SceneCard({
           ) : (
             <div className="flex flex-col items-center gap-2 text-muted-foreground p-4">
               <ImageIcon className="h-8 w-8" />
+              {currentShot && (
+                <span className="text-[10px] font-medium">Shot {currentShot.shotNumber} · {currentShot.shotType}</span>
+              )}
               {hasApiKey ? (
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={onGenerateImage}
-                  disabled={isGeneratingImage}
+                  onClick={() => {
+                    if (currentShot && onGenerateShotImage) {
+                      onGenerateShotImage(currentShot);
+                    } else {
+                      onGenerateImage();
+                    }
+                  }}
+                  disabled={isCurrentShotGenerating}
                   data-testid={`button-generate-image-${scene.id}`}
                 >
-                  {isGeneratingImage ? (
+                  {isCurrentShotGenerating ? (
                     <>
                       <Loader2 className="mr-2 h-3 w-3 animate-spin" />
                       Generating...
@@ -325,6 +616,30 @@ export function SceneCard({
             </div>
           )}
         </div>
+
+        {/* Video Generation Button - show when image exists but no video */}
+        {imageUrl && !videoUrl && hasVideoApiKey && onGenerateVideo && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onGenerateVideo}
+            disabled={isGeneratingVideo}
+            className="w-full"
+            data-testid={`button-generate-video-${scene.id}`}
+          >
+            {isGeneratingVideo ? (
+              <>
+                <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+                Generating Video...
+              </>
+            ) : (
+              <>
+                <Video className="mr-2 h-3 w-3" />
+                Generate Video Clip
+              </>
+            )}
+          </Button>
+        )}
         
         {/* Framing Controls */}
         {showFramingControls && imageUrl && onFramingChange && (
@@ -429,6 +744,23 @@ export function SceneCard({
           </div>
         )}
 
+        {/* Prompt Warnings */}
+        {promptWarnings.length > 0 && (
+          <div className="flex items-start gap-2 p-2 bg-yellow-500/10 border border-yellow-500/20 rounded-md">
+            <AlertTriangle className="h-4 w-4 text-yellow-500 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-yellow-600 dark:text-yellow-400">
+                Prompt was automatically improved
+              </p>
+              <ul className="text-[10px] text-muted-foreground space-y-0.5">
+                {promptWarnings.map((warning, idx) => (
+                  <li key={idx}>• {warning}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
         {/* Image Prompt Section */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -456,7 +788,7 @@ export function SceneCard({
                 </span>
               )}
             </div>
-            {onPromptEdit && !isEditingPrompt && (
+            {(onPromptEdit || (currentShot && onShotPromptEdit)) && !isEditingPrompt && (
               <div className="flex gap-1">
                 <Button
                   variant="ghost"
@@ -495,6 +827,18 @@ export function SceneCard({
                 onKeyDown={(e) => e.key === 'Enter' && handleAiRefine()}
                 data-testid={`input-ai-feedback-${scene.id}`}
               />
+              {hasShots && currentShot && (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={applyToAllShots}
+                    onChange={(e) => setApplyToAllShots(e.target.checked)}
+                    className="rounded border-muted-foreground/50"
+                    disabled={isRefiningPrompt}
+                  />
+                  Apply fix to all shots in this scene
+                </label>
+              )}
               <div className="flex justify-end gap-1">
                 <Button
                   variant="ghost"
@@ -520,7 +864,7 @@ export function SceneCard({
                   ) : (
                     <>
                       <Sparkles className="h-3 w-3 mr-1" />
-                      Apply
+                      {applyToAllShots && hasShots ? "Apply to All Shots" : "Apply"}
                     </>
                   )}
                 </Button>
@@ -557,19 +901,25 @@ export function SceneCard({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-xs text-muted-foreground line-clamp-3 cursor-pointer hover:text-foreground transition-colors" onClick={() => onPromptEdit && setIsEditingPrompt(true)}>
-                {effectivePrompt}
+              <p className="text-xs text-muted-foreground line-clamp-3 cursor-pointer hover:text-foreground transition-colors" onClick={() => (onPromptEdit || (currentShot && onShotPromptEdit)) && setIsEditingPrompt(true)}>
+                {currentSlidePrompt}
               </p>
-              {onPromptEdit && hasApiKey && (
+              {hasApiKey && (
                 <Button
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  onClick={onGenerateImage}
-                  disabled={isGeneratingImage}
+                  onClick={() => {
+                    if (currentShot && onGenerateShotImage) {
+                      onGenerateShotImage(currentShot);
+                    } else {
+                      onGenerateImage();
+                    }
+                  }}
+                  disabled={isCurrentShotGenerating}
                   data-testid={`button-regenerate-from-prompt-${scene.id}`}
                 >
-                  {isGeneratingImage ? (
+                  {isCurrentShotGenerating ? (
                     <>
                       <Loader2 className="h-3 w-3 mr-2 animate-spin" />
                       Generating...
@@ -577,7 +927,7 @@ export function SceneCard({
                   ) : (
                     <>
                       <ImageIcon className="h-3 w-3 mr-2" />
-                      Generate Image from Prompt
+                      {currentShot ? `Generate Shot ${currentShot.shotNumber}` : 'Generate Image from Prompt'}
                     </>
                   )}
                 </Button>
@@ -586,14 +936,14 @@ export function SceneCard({
           )}
         </div>
 
-        {/* Scene Details */}
+        {/* Scene / Shot Details */}
         <div className="space-y-3 text-sm">
           {/* Shot Type & Camera */}
           <div className="flex items-start gap-2">
             <Camera className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
             <div>
-              <span className="font-medium">{scene.shotType}</span>
-              <span className="text-muted-foreground"> - {scene.cameraMovement}</span>
+              <span className="font-medium">{currentShot ? currentShot.shotType : scene.shotType}</span>
+              <span className="text-muted-foreground"> - {currentShot ? currentShot.cameraMovement : scene.cameraMovement}</span>
             </div>
           </div>
 
@@ -601,12 +951,12 @@ export function SceneCard({
           <div className="flex items-start gap-2">
             <Video className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
             <p className="text-muted-foreground leading-relaxed">
-              {scene.visualDescription}
+              {currentShot ? currentShot.visualDescription : scene.visualDescription}
             </p>
           </div>
 
-          {/* Dialog */}
-          {scene.dialog && (
+          {/* Dialog (only on hero/scene level) */}
+          {scene.dialog && currentShotIndex === -1 && (
             <div className="flex items-start gap-2">
               <MessageSquare className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
               <p className="text-muted-foreground italic leading-relaxed">
