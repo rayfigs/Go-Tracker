@@ -293,12 +293,20 @@ The pipeline supports two distinct production workflows depending on content typ
    - Break into 3-5 second segments
    - Each segment = one natural sentence or phrase
 
-2. **Gemini/Veo3 generation (voice + video together)**
-   - Pass script text to Gemini/Veo3
-   - Gemini generates BOTH video AND lip-synced voice in one pass
+2. **Generate reference image**
+   - Create one character portrait (Gemini image generation)
+   - Neutral expression, direct to camera
+   - This ensures visual consistency across all clips
+
+3. **Veo3 generation (image + dialog → video WITH voice)**
+   - Pass TWO inputs per clip:
+     - **Input A:** Reference image (visual consistency)
+     - **Input B:** Text prompt with dialog (what to say)
+   - Veo3 generates video with lip-synced voice
    - No background music/sound at this stage (voice only)
    - Duration: 3-5 seconds per clip
    - Output: Video clips with baked-in lip-synced speech
+   - Uses Vertex AI image-to-video endpoint with dialog prompt
 
 3. **Stitch clips**
    - Concatenate all clips into one continuous video
