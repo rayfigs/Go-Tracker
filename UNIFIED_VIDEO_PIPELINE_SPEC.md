@@ -146,11 +146,23 @@ Controls retention timing for content over 60 seconds. Five-beat structure:
 
 ### Hoyos (Short-Form Optimization Plugin)
 
-Applies evaluation standards specific to sub-60s content:
-- 30-second arc structure
-- Burst and Skip pacing
-- Metadata optimization
-- Retention curve targeting
+**Full spec:** `HOYOS_PLUGIN.md` (enumerated from Jenny Hoyos's own method, with the Muse compatibility map).
+
+Governs sub-60s pacing: how Muse's validated beats are timed and retention-tuned. Five-slot arc:
+
+| Slot | Tempo | Rule |
+|------|-------|------|
+| Hook (≤3s) | quick | mute-legible, ≤3 objects, foreshadows the payoff (opens a loop) |
+| Rising middle | medium | but/so conflict chain + dual narrative (say one thing, show another) |
+| Peak | spike | the one memorable moment (peak-end theory) |
+| Breathe | slow | a beat of silence after dense context |
+| Quick ending | fast | close the foreshadowed loop, strong last frame |
+
+**Target length:** ~34s (not 60). Value-per-second: one second ≈ 1%+ retention, so every second must earn.
+
+**Muse handoff:** Muse decides what's true and what it means; Hoyos decides tempo and whether a beat earns its
+seconds. Two of their tests coincide — Muse Visual Test = Hoyos mute test, Muse Consequence Test = Hoyos
+but/so — so a beat that passes both is doubly validated. Map in `HOYOS_PLUGIN.md`.
 
 **When it loads:** Sub-60s formats only.
 

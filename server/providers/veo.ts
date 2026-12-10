@@ -21,11 +21,20 @@ interface VeoOperationResponse {
   done?: boolean;
   error?: { message?: string };
   response?: {
+    // Vertex AI format
     videos?: Array<{
       bytesBase64Encoded?: string;
       mimeType?: string;
       gcsUri?: string;
     }>;
+    // Gemini Developer API format
+    generateVideoResponse?: {
+      generatedSamples?: Array<{
+        video?: {
+          uri?: string;
+        };
+      }>;
+    };
   };
 }
 
@@ -105,7 +114,7 @@ async function getGoogleAccessToken(): Promise<string> {
   return token.token;
 }
 
-function getVeoEndpoint(model = process.env.VEO_MODEL || "veo-2.0-generate-001"): string {
+function getVeoEndpoint(model = process.env.VEO_MODEL || "veo-3.0-generate-001"): string {
   const projectId = process.env.GOOGLE_CLOUD_PROJECT || process.env.VERTEX_PROJECT_ID;
   const location = process.env.VERTEX_LOCATION || "us-central1";
 
@@ -116,7 +125,16 @@ function getVeoEndpoint(model = process.env.VEO_MODEL || "veo-2.0-generate-001")
   return `https://${location}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:predictLongRunning`;
 }
 
-export function extractVideoUrlFromOperation(operation: VeoOperationResponse): string {
+export function extractVideoUrlFromOperation(operation: VeoOperationResponse, apiKey?: string): string {
+  // Gemini Developer API format: response.generateVideoResponse.generatedSamples[0].video.uri
+  const devSample = operation.response?.generateVideoResponse?.generatedSamples?.[0];
+  if (devSample?.video?.uri) {
+    const uri = devSample.video.uri;
+    // Append API key so the URI is directly downloadable
+    return apiKey && !uri.includes("key=") ? `${uri}&key=${apiKey}` : uri;
+  }
+
+  // Vertex AI format: response.videos[0]
   const video = operation.response?.videos?.[0];
   if (!video) {
     throw new Error("Veo returned no video output");
@@ -178,6 +196,110 @@ export async function pollVeoOperation(
 
   throw new Error("Timed out waiting for Veo video generation");
 }
+
+// --- Text-to-Video (Gemini Developer API) ---
+
+interface VeoTextOptions {
+  aspectRatio?: string;
+  duration?: number;
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+  pollIntervalMs?: number;
+  maxAttempts?: number;
+}
+
+export function buildVeoTextRequestBody(prompt: string, options: VeoTextOptions) {
+  // Note: durationSeconds is not supported by the Gemini Developer API Veo endpoint.
+  // Duration is fixed by the model.
+  return {
+    instances: [{ prompt }],
+    parameters: {
+      sampleCount: 1,
+      aspectRatio: getVeoAspectRatio(options.aspectRatio || "landscape"),
+    },
+  };
+}
+
+function getVeoDevEndpoint(model = process.env.VEO_MODEL || "veo-3.0-generate-001"): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:predictLongRunning`;
+}
+
+async function pollVeoDevOperation(
+  operationName: string,
+  apiKey: string,
+  options: Pick<VeoTextOptions, "fetchImpl" | "pollIntervalMs" | "maxAttempts">,
+): Promise<VeoOperationResponse> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const pollIntervalMs = options.pollIntervalMs ?? 5_000;
+  const maxAttempts = options.maxAttempts ?? 60;
+
+  // operationName from Gemini Dev API looks like "operations/xyz" or the full resource name
+  const opPath = operationName.startsWith("operations/") ? operationName : operationName;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/${opPath}?key=${apiKey}`;
+    const response = await fetchImpl(url, { method: "GET" });
+
+    if (!response.ok) {
+      throw new Error(`Failed to poll Veo operation: ${response.status} ${await response.text()}`);
+    }
+
+    const operation = (await response.json()) as VeoOperationResponse;
+    if (operation.error?.message) {
+      throw new Error(operation.error.message);
+    }
+
+    if (operation.done) {
+      return operation;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+
+  throw new Error("Timed out waiting for Veo video generation");
+}
+
+/**
+ * Text-to-video via Gemini Developer API.
+ * Uses GOOGLE_API_KEY — no Vertex project required.
+ */
+export async function generateVideoVeoText(
+  prompt: string,
+  options: VeoTextOptions,
+): Promise<{ url: string; status: string }> {
+  const apiKey = options.apiKey || process.env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    throw new Error("GOOGLE_API_KEY is required for Veo text-to-video generation");
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const endpointUrl = `${getVeoDevEndpoint()}?key=${apiKey}`;
+
+  const response = await fetchImpl(endpointUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildVeoTextRequestBody(prompt, options)),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Veo text-to-video failed: ${response.status} ${errorText}`);
+  }
+
+  const operation = (await response.json()) as VeoGenerateResponse;
+  if (!operation.name) {
+    throw new Error("Veo did not return an operation name");
+  }
+
+  const completed = await pollVeoDevOperation(operation.name, apiKey, options);
+
+  return {
+    url: extractVideoUrlFromOperation(completed, apiKey),
+    status: "completed",
+  };
+}
+
+// --- Image-to-Video (Vertex AI) ---
 
 export async function generateVideoVeo(
   imageUrl: string,

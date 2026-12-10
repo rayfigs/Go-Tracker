@@ -120,7 +120,7 @@ export async function generateImageGemini(
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+  const model = genAI.getGenerativeModel({ model: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-preview-04-17" });
   const fetchImpl = options.fetchImpl ?? fetch;
 
   const parts: GeminiResponsePart[] = [{ text: buildGeminiPrompt(prompt, options) }];

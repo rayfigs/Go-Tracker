@@ -39,18 +39,28 @@ Activate this skill when Ray asks to create: UGC videos, avatar videos, testimon
 **Create ONE reference portrait for visual consistency:**
 
 ```typescript
-import { generateImageGemini } from './server/providers/gemini.js'
+import { GoogleGenAI } from '@google/genai';
+import fs from 'fs';
+import dotenv from 'dotenv';
+dotenv.config();
+
+const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_API_KEY });
 
 const CHARACTER_PROMPT = `Cinematic UGC vertical portrait, 9:16. [Demographics], [hair], wearing [wardrobe]. [Setting]. Direct eye contact, neutral expression, ready to speak. Natural skin texture, shallow depth of field, bokeh background. Shot on 35mm, [color grade]. UGC style.`
 
-const result = await generateImageGemini(CHARACTER_PROMPT, {
-  aspectRatio: '9:16',
-  negativePrompt: 'cartoon, anime, text overlays, makeup, filters, fake skin'
-})
+const response = await ai.models.generateImages({
+  model: 'imagen-4.0-generate-001',
+  prompt: CHARACTER_PROMPT,
+  config: {
+    numberOfImages: 1,
+    aspectRatio: '9:16',
+    negativePrompt: 'cartoon, anime, text overlays, makeup, filters, fake skin',
+  }
+});
 
 // Save reference image
-const base64 = result.imageUrl.replace(/^data:image\/\w+;base64,/, '')
-fs.writeFileSync('reference.png', Buffer.from(base64, 'base64'))
+const imageBytes = response.generatedImages[0].image.imageBytes; // base64 string
+fs.writeFileSync('reference.png', Buffer.from(imageBytes, 'base64'));
 ```
 
 **Reference image rules:**
@@ -288,6 +298,12 @@ OPENAI_API_KEY=xxx             # Whisper QA (optional, can use local)
 
 **Issue:** Vertex AI quota exceeded
 **Fix:** Check quota limits, request increase, or use rate limiting
+
+**Issue:** Imagen 404 error
+**Fix:** Use model `imagen-4.0-generate-001` with `ai.models.generateImages()`. Do NOT use Gemini chat models (gemini-2.0-flash, gemini-2.5-flash, etc.) for image generation — they are text-only and will 404.
+
+**Issue:** Veo3 spending cap (GOOGLE_API_KEY path blocked)
+**Fix:** Veo3 image-to-video already routes through Vertex AI (correct). If text-to-video hits the cap, raise it at https://aistudio.google.com/settings/billing or switch to Vertex AI path using GOOGLE_CLOUD_PROJECT + VERTEX_LOCATION.
 
 ## Success criteria
 

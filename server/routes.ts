@@ -11,8 +11,9 @@ import { registerObjectStorageRoutes } from "./replit_integrations/object_storag
 import { generateImageGemini, getGeminiAspectRatio } from "./providers/gemini";
 import { isServerManagedImageProvider, resolveImageApiKey } from "./providers/image-provider";
 import { buildBrandDirective, buildBrandImagePrefix, fetchBrandContext } from "./brand-kit";
-import { generateVideoVeo } from "./providers/veo";
+import { generateVideoVeo, generateVideoVeoText } from "./providers/veo";
 import { isServerManagedVideoProvider, resolveVideoApiKey } from "./providers/video-provider";
+import { translateStoryboardSection, inferStoryPhase } from "./vtl";
 
 // Log API key status on startup (without revealing the key)
 if (!process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
@@ -58,6 +59,87 @@ async function streamAnthropicToSSE(
   }
 
   return fullResponse;
+}
+
+// =============================================================================
+// CINEMATIC CONTEXT — Inspiration Guide (condensed for system prompt injection)
+// Full reference: INSPIRATION_GUIDE.md
+// Injected as `system` for cinematic/film styles so Claude uses proper
+// director vocabulary when writing image prompts, not generic descriptions.
+// =============================================================================
+
+function buildCinematicContext(visualStyle: string): string | undefined {
+  const filmStyles = new Set(["cinematic", "realistic-film", "talking-head", "ugc"]);
+  if (!filmStyles.has(visualStyle)) return undefined;
+
+  return `You are directing a short film. Every image prompt you write must use specific cinematic technique vocabulary — not generic descriptions. Use this reference when choosing how to frame each shot.
+
+## EMOTION → TECHNIQUE → PROMPT FRAGMENT
+
+**Isolation / Loneliness**
+- Negative space: "wide composition, subject occupying lower third, vast empty space above, muted palette"
+- Reflection: "face reflected in dark glass surface, slightly distorted, ambient light from behind"
+- Screen-lit: "single source light from laptop screen, deep shadows filling the rest of the frame"
+
+**Tension / Suppressed Anger**
+- Silhouette: "profile silhouette against bright background, rim light defining jawline, face in shadow, tension in posture"
+- Headroom crush: "tight framing, minimal headroom, subject pressed toward top of frame, harsh overhead lighting"
+- Depth separation: "two figures separated by depth, foreground sharp, background soft bokeh, doorframe as visual barrier"
+
+**Fear / Anxiety**
+- Dutch angle: "slight dutch angle, compressed interior, warm tungsten fighting cold blue from outside"
+- Macro hands: "extreme close-up of hand resting on surface, slight tension in finger positioning, shallow DOF"
+- Empty frame: "static composition, empty space dominating, subject at edge, no movement suggested, heavy atmosphere"
+
+**Sadness / Grief**
+- Glistening eyes (NEVER use "tears"): "intimate close-up, eyes catching light, glistening moisture, soft focus background, cool blue-white light"
+- Hand near face: "hand resting against cheek, natural gesture, eyes focused off-camera, soft window light, quiet moment"
+- Back to camera: "figure seen from behind, facing away, natural light wrapping around edges, private moment observed from distance"
+
+**Hope / Relief**
+- Grade shift (cold → warm): "same composition as earlier scene, warmer color grade, golden light replacing harsh light, relaxed posture"
+- Morning light: "soft golden morning light, warm shadows, natural amber tones, relaxed posture, domestic environment"
+- Wider lens: "slightly wider composition than previous shots, more breathing room, warmer palette, same location relit"
+
+**Discovery / Realization**
+- Screen light reveal: "face illuminated by screen light in dark room, leaning forward, blue-white glow on skin, everything else in shadow"
+- Stillness portrait: "portrait composition, direct gaze into camera, soft neutral background, slight warmth in expression"
+
+**Determination / Resolve**
+- Low angle clean: "slight low angle, subject looking directly at camera, clean simple background, natural confident posture, no smile"
+- Walking into light: "figure moving from shadow into warm practical light, doorway or window as source, golden tones, purposeful posture"
+- Centered symmetry: "perfectly centered composition, symmetrical background, subject at center, direct warm gaze, balanced lighting"
+
+## COLOR GRADES (use the FULL string, never shorthand)
+
+**Hook + Conflict (Oppressive Dawn):**
+"color grade: cool deep blue shadows, muted sterile midtones, harsh fluorescent highlights, desaturated, high contrast, clinical atmosphere, crushed blacks"
+
+**Initiation + Journey (Vindicated Clarity):**
+"color grade: soft warm shadows with lifted blacks, natural amber midtones, gentle golden highlights, balanced saturation, clear contrast, hopeful atmosphere"
+
+**Resolution + Jab (Confident Home):**
+"color grade: rich earthy shadows, inviting golden midtones, soft blooming highlights, rich natural saturation, soft cinematic contrast, peaceful warm atmosphere"
+
+## SHOT PRIORITIES BY STORY PHASE
+
+- HOOK: Extreme close-up OR negative space. High contrast. Single light source.
+- CONFLICT: Tight framing, headroom crush, cold grade.
+- INITIATION: Screen light reveal, first warm accents appearing.
+- JOURNEY: Wider compositions, amber midtones, breathing room.
+- RESOLUTION: Grade shift callback, morning light, same location relit warm.
+- JAB: Direct gaze portrait, centered symmetry, warm and grounded.
+
+## ANTI-PATTERNS (never do these)
+
+- Never use "tears" → use "glistening eyes" instead
+- Never use motion verbs in image prompts (walking, running, turning) → describe the frozen pose
+- Never show two characters in coordinated physical contact → use depth separation or cross-cut singles
+- Never use more than one meaningful prop per shot → one prop carries the scene
+- Never describe a sequence inside one prompt → one frozen moment per prompt
+- Never use vague lighting ("warm lighting") → use the full grade string above
+- Never skip negative prompts on face shots → always append: "no exaggerated expressions, no dramatic makeup, natural skin texture"
+- Never use "clinical", "medical", "fluorescent" near hand shots → causes AI to generate surgical gloves`;
 }
 
 // Multi-shot detection patterns - identifies when a prompt describes multiple distinct shots
@@ -1652,9 +1734,12 @@ Return ONLY this JSON:
   ]
 }`;
 
+      const sectionCinematicContext = buildCinematicContext(visualStyle);
+
       const response = await anthropic.messages.create({
         model: "claude-sonnet-4-5",
         max_tokens: isCinematic ? 8192 : 4096,
+        system: sectionCinematicContext,
         messages: [{ role: "user", content: prompt }],
       });
 
@@ -1708,7 +1793,10 @@ Return ONLY this JSON:
         const finalTotal = scaledDurations.reduce((sum: number, d: number) => sum + d, 0);
         console.log(`Section "${sectionName}": final total ${finalTotal}s (target was ${targetSectionDuration}s, delta remaining: ${delta})`);
         
-        const section: StoryboardSection = {
+        // Infer the story phase for VTL color grading
+        const storyPhase = inferStoryPhase(sectionName, sectionIndex || 0, totalSections || 1);
+
+        const rawSection: StoryboardSection = {
           name: parsed.name || sectionName,
           description: parsed.description || "",
           scenes: rawScenes.map((scene: any, idx: number) => {
@@ -1746,6 +1834,15 @@ Return ONLY this JSON:
             };
           }),
         };
+
+        // Apply Visual Translation Layer: classify cues, rewrite YELLOW/RED prompts,
+        // append phase-appropriate color grade and negative prompts
+        const section: StoryboardSection = {
+          ...rawSection,
+          scenes: translateStoryboardSection(rawSection.scenes, storyPhase) as any,
+        };
+
+        console.log(`VTL applied to section "${sectionName}" (phase: ${storyPhase}, ${section.scenes.length} scenes)`);
         res.json({ section, sectionIndex });
       } else {
         res.status(500).json({ error: "Failed to parse section" });
@@ -2076,10 +2173,16 @@ Return ONLY this JSON:
 
       console.log(`Unified story generation: ${totalDuration}s, ${scriptFormat}, ${visualStyle}`);
 
+      const cinematicContext = buildCinematicContext(visualStyle);
+      if (cinematicContext) {
+        console.log(`Cinematic context injected for style: ${visualStyle}`);
+      }
+
       // Use extended timeout for full story generation (can take 60-90s)
       const fullResponse = await streamAnthropicToSSE(res, {
         model: "claude-sonnet-4-5",
         max_tokens: 16384,
+        system: cinematicContext,
         messages: [{ role: "user", content: prompt }],
       }, 180_000);
 
@@ -2090,15 +2193,16 @@ Return ONLY this JSON:
           const parsed = JSON.parse(jsonMatch[0]);
           const sections: any[] = parsed.sections || [];
 
-          // Assign global scene numbers and IDs
+          // Assign global scene numbers and IDs, then apply Visual Translation Layer
           let globalSceneNumber = 1;
-          const storyboard = sections.map((section: any) => ({
-            name: section.name || "Untitled",
-            description: section.description || "",
-            musicMood: section.musicMood || undefined,
-            scenes: (section.scenes || []).map((scene: any) => ({
+          const totalSections = sections.length;
+          const storyboard = sections.map((section: any, sIdx: number) => {
+            const sectionName = section.name || "Untitled";
+            const storyPhase = inferStoryPhase(sectionName, sIdx, totalSections);
+
+            const rawScenes = (section.scenes || []).map((scene: any) => ({
               id: randomUUID(),
-              sectionName: section.name || "Untitled",
+              sectionName,
               sceneNumber: globalSceneNumber++,
               shotType: scene.shotType || "Medium shot",
               cameraMovement: scene.cameraMovement || "Static",
@@ -2115,10 +2219,20 @@ Return ONLY this JSON:
                 duration: shot.duration || 2,
                 imagePrompt: shot.imagePrompt || "",
               })) : undefined,
-            })),
-          }));
+            }));
 
-          console.log(`Story generated: ${storyboard.length} sections, ${globalSceneNumber - 1} scenes`);
+            // Apply VTL: classify cues, rewrite YELLOW/RED prompts, append color grade + negatives
+            const translatedScenes = translateStoryboardSection(rawScenes, storyPhase);
+
+            return {
+              name: sectionName,
+              description: section.description || "",
+              musicMood: section.musicMood || undefined,
+              scenes: translatedScenes,
+            };
+          });
+
+          console.log(`Story generated: ${storyboard.length} sections, ${globalSceneNumber - 1} scenes (VTL applied)`);
           res.write(`data: ${JSON.stringify({ storyboard })}\n\n`);
         } else {
           console.error("No JSON found in story response");
@@ -2497,9 +2611,12 @@ Return the storyboard in this JSON format:
 Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI image generation and include the ${visualStyle} style. Return ONLY the JSON object.`;
       }
 
+      const storyboardCinematicContext = buildCinematicContext(visualStyle);
+
       const fullResponse = await streamAnthropicToSSE(res, {
         model: "claude-sonnet-4-5",
         max_tokens: 16384,
+        system: storyboardCinematicContext,
         messages: [{ role: "user", content: prompt }],
       });
 
@@ -2511,12 +2628,14 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
           console.log("Parsed sections count:", parsed.sections?.length || 0);
-          const rawStoryboard: StoryboardSection[] = parsed.sections.map((section: any) => ({
-            name: section.name,
-            description: section.description || "",
-            scenes: section.scenes.map((scene: any) => ({
+          const totalSections = parsed.sections.length;
+          const rawStoryboard: StoryboardSection[] = parsed.sections.map((section: any, sIdx: number) => {
+            const sectionName = section.name || "Untitled";
+            const storyPhase = inferStoryPhase(sectionName, sIdx, totalSections);
+
+            const rawScenes = section.scenes.map((scene: any) => ({
               id: scene.id || randomUUID(),
-              sectionName: scene.sectionName || section.name,
+              sectionName: scene.sectionName || sectionName,
               sceneNumber: scene.sceneNumber || 1,
               shotType: scene.shotType || "Medium shot",
               cameraMovement: scene.cameraMovement || "Static",
@@ -2524,8 +2643,15 @@ Make visuals VIVID and SPECIFIC. Image prompts should be detailed enough for AI 
               visualDescription: scene.visualDescription || "",
               duration: scene.duration || 5,
               imagePrompt: scene.imagePrompt || "",
-            })),
-          }));
+            }));
+
+            // Apply VTL: classify cues, rewrite YELLOW/RED prompts, append color grade + negatives
+            return {
+              name: sectionName,
+              description: section.description || "",
+              scenes: translateStoryboardSection(rawScenes, storyPhase) as any,
+            };
+          });
 
           // Post-process to split multi-shot scenes into individual scenes
           const storyboard = processMultiShotScenes(rawStoryboard);
@@ -3681,8 +3807,10 @@ ${applyToSiblings ? `\nReturn JSON: {"shots": [{"shotNumber": 1, "refinedPrompt"
       const { imageUrl, prompt, provider, apiKey, aspectRatio = "landscape", duration = 5 } = req.body;
       const resolvedApiKey = resolveVideoApiKey(provider, apiKey);
 
-      if (!imageUrl || !provider || (!resolvedApiKey && !isServerManagedVideoProvider(provider))) {
-        return res.status(400).json({ error: "Missing required fields: imageUrl, provider, and a configured provider credential are required" });
+      // Veo allows text-to-video (no imageUrl). All other providers require imageUrl.
+      const requiresImage = provider !== "veo" || imageUrl;
+      if ((requiresImage && !imageUrl) || !provider || (!resolvedApiKey && !isServerManagedVideoProvider(provider))) {
+        return res.status(400).json({ error: "Missing required fields: provider and a configured credential are required. imageUrl is required for all providers except veo." });
       }
 
       // Set up SSE for progress (video generation takes longer than images)
@@ -3711,13 +3839,25 @@ ${applyToSiblings ? `\nReturn JSON: {"shots": [{"shotNumber": 1, "refinedPrompt"
             videoUrl = await generateVideoWithLuma(imageUrl, prompt || "", resolvedApiKey!, aspectRatio, duration, sendProgress);
             break;
           case "veo":
-            sendProgress("Initiating Veo", "Submitting image-to-video request to Google Vertex AI...");
-            videoUrl = (await generateVideoVeo(imageUrl, {
-              apiKey: resolvedApiKey,
-              duration,
-              motion: prompt || "",
-              aspectRatio,
-            })).url;
+            if (imageUrl) {
+              sendProgress("Initiating Veo", "Submitting image-to-video request to Google Vertex AI...");
+              videoUrl = (await generateVideoVeo(imageUrl, {
+                apiKey: resolvedApiKey,
+                duration,
+                motion: prompt || "",
+                aspectRatio,
+              })).url;
+            } else {
+              if (!prompt) {
+                res.write(`data: ${JSON.stringify({ type: "error", error: "Veo text-to-video requires a prompt" })}\n\n`);
+                return res.end();
+              }
+              sendProgress("Initiating Veo text-to-video", "Submitting prompt to Gemini Developer API...");
+              videoUrl = (await generateVideoVeoText(prompt, {
+                duration,
+                aspectRatio,
+              })).url;
+            }
             break;
           default:
             res.write(`data: ${JSON.stringify({ type: "error", error: "Invalid video provider" })}\n\n`);
